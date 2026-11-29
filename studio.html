@@ -86,15 +86,19 @@
     <section class="launcher" aria-label="Start something">
       <button type="button" id="new-asset" class="launch-tile">
         <span class="launch-icon launch-icon-draw" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></span>
-        <span class="launch-body"><b>New asset</b><small>Character or prop in 2D. Rough is fine.</small></span>
+        <span class="launch-body"><b>New asset</b><small>Character, prop, or FX in 2D.</small></span>
+      </button>
+      <button type="button" id="launcher-catalog" class="launch-tile catalog-tile" data-online>
+        <span class="launch-icon launch-icon-catalog" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span>
+        <span class="launch-body"><b>Starter pack</b><small>23 pre-baked assets to remix.</small></span>
       </button>
       <button type="button" id="bring-in" class="launch-tile bring-in-tile" data-online>
         <span class="launch-icon launch-icon-import" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15V4m0 0l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
-        <span class="launch-body"><b>Bring in your work</b><small>Drop PSD, OpenRaster, or PNG. Layers kept intact.</small></span>
+        <span class="launch-body"><b>Bring in your work</b><small>Drop PSD, ORA, or PNG.</small></span>
       </button>
       <button type="button" id="new-backdrop" class="launch-tile">
         <span class="launch-icon launch-icon-scene" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.5 3.5 3.5 3-3L20 17"/></svg></span>
-        <span class="launch-body"><b>New backdrop</b><small>2D scene or environment. Start from a template.</small></span>
+        <span class="launch-body"><b>New backdrop</b><small>2D scene or environment.</small></span>
       </button>
     </section>
 
@@ -102,9 +106,9 @@
       <div class="library-head">
         <div><h2 id="library-heading">Your assets</h2><p class="library-sub">Search by words, a doodle, or a picture across four Voyage perspectives.</p></div>
         <span class="library-actions">
-          <button type="button" id="catalog-open" class="pill catalog-pill" data-tip="Pre-baked starter assets|Browse ready-made characters, props, and backdrops and import them straight into your library."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg> Starter assets</button>
+          <button type="button" id="catalog-open" class="pill catalog-pill" data-tip="Pre-baked starter assets|Browse 23 ready-made characters, props, FX, and backdrops and import them into your library."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg> Starter assets</button>
           <button type="button" id="patterns-open" class="pill ai-pill" data-tip="Patterns|What Voyage notices across your library: twins, look-alikes that mean different things, one idea drawn two ways, and themes with gaps. Compares the vectors your assets already have: no new embeddings."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 3.8L17.4 8.4l-3.8 1.6L12 13.8l-1.6-3.8L6.6 8.4l3.8-1.6z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg> Patterns</button>
-          <button type="button" id="select-toggle" class="pill" aria-pressed="false" data-tip="Organize or clear|Select assets to re-type, tag, delete, or clear your library.">Organize</button>
+          <button type="button" id="select-toggle" class="pill" aria-pressed="false" data-tip="Multi-select|Select multiple assets to re-type, tag, delete at once, or clear your library."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8.5 12l2.5 2.5L16 9.5"/></svg> Select</button>
           <button type="button" id="browse" class="link-button">Show all</button>
         </span>
       </div>
@@ -174,9 +178,7 @@
         <ol id="steps" class="steps" aria-label="Draw, then save, then export"></ol>
         <span id="make-from" class="make-from">
           <button type="button" id="import-open" class="pill primary-pill" data-online data-tip="Bring in a file|A PSD (Photoshop, Procreate, Clip Studio), OpenRaster (Krita, GIMP), or PNG: every layer comes in exactly as painted, as an asset. Drop the same file again for its next version."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0l-4 4m4-4l4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg> Bring in a file</button>
-          <button type="button" id="from-image" class="pill" data-tip="Trace an image|A scan or a photo of your sketchbook becomes editable strokes, right here in your browser."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg> Trace an image</button>
           <input type="file" id="import-file" accept=".psd,.ora,.procreate,image/png,image/jpeg,image/webp" multiple hidden>
-          <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp" hidden>
         </span>
       </nav>
       <p id="step-hint" class="step-hint" role="status" aria-live="polite"></p>
@@ -207,7 +209,7 @@
           </div>
           <div class="tools ai-group" role="group" aria-label="AI, when you ask" data-online>
             <button type="button" id="spark-now" class="tool ai-tool" aria-expanded="false" aria-controls="spark-card" aria-label="AI Spark" data-tip="Spark &middot; I|Artist&rsquo;s block? AI suggests one thing to draw, fitted to your canvas and your library. You draw it."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1.2 1.5 1.4 2.5h5.2c.2-1 .7-1.9 1.4-2.5A6 6 0 0 0 12 3z"/></svg><span class="tool-word">Spark</span></button>
-            <button type="button" id="reference-now" class="tool ai-tool" aria-expanded="false" aria-label="AI Reference" data-tip="Reference &middot; H|Need a left fist, a paw from behind? AI draws just that part in your layer&rsquo;s style, beside your work, on its own layer to trace or delete."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-4 0"/></svg><span class="tool-word">Reference</span></button>
+            <button type="button" id="reference-now" class="tool ai-tool" aria-expanded="false" aria-controls="ref-card" aria-label="Side-by-side Reference" data-tip="Reference &middot; H|Need a left fist, a paw from behind, or a photo? Pinned side-by-side beside your paper in your style so you draw it yourself &mdash; never traced."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V6a2 2 0 0 0-4 0v8a6 6 0 0 0 12 0v-3a2 2 0 0 0-4 0"/></svg><span class="tool-word">Reference</span></button>
             <button type="button" id="moment-now" class="tool ai-tool" aria-expanded="false" aria-label="AI Moment" data-tip="Moment &middot; M|Put your drawing into a scene or a situation. Your lines stay untouched; the backdrop lands as its own layer underneath."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 5l2 5M14 5l2 5"/></svg><span class="tool-word">Moment</span></button>
             <button type="button" id="refine-now" class="tool ai-tool refine-tool" aria-expanded="false" aria-label="Refine with AI" data-tip="Refine &middot; R|Pick a layer to clean up and, if you like, say how. AI plans the edits (round this, straighten that); code applies them to your own strokes. A preview you keep or skip."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 3.8L17.4 8.4l-3.8 1.6L12 13.8l-1.6-3.8L6.6 8.4l3.8-1.6z"/><path d="M5 19l8-8"/></svg><span class="tool-word">Refine</span></button>
           </div>
@@ -283,6 +285,21 @@
             <button type="button" id="spark-again" class="scene-go">Another</button>
           </div>
           <p class="nudge-fine">AI suggests. Your hand draws. A kept spark stays with the asset.</p>
+        </div>
+        <div id="ref-card" class="nudge ref-card" role="dialog" aria-labelledby="ref-title" hidden>
+          <div class="nudge-head"><p id="ref-kicker" class="eyebrow">Side-by-side reference</p><button type="button" id="ref-close" class="close" aria-label="Close">&times;</button></div>
+          <h3 id="ref-title" class="ref-prompt"></h3>
+          <div class="ref-stage" id="ref-stage">
+            <img id="ref-img" alt="Side-by-side drawing reference">
+            <span id="ref-loading" class="ref-loading" hidden>Drawing reference in your style&hellip;</span>
+          </div>
+          <div class="nudge-actions ref-actions">
+            <button type="button" id="ref-keep" class="scene-go primary" data-tip="Keep on shelf|Save this reference with the asset's Sparks shelf so you always remember what guided it.">Keep on shelf</button>
+            <button type="button" id="ref-again" class="scene-go">Another</button>
+            <button type="button" id="ref-upload" class="scene-go" data-tip="Pin a photo|Use any photo or sketch from your device as a side-by-side reference.">Pin photo</button>
+            <input type="file" id="ref-photo-file" accept="image/png,image/jpeg,image/webp" hidden>
+          </div>
+          <p class="nudge-fine">Side-by-side beside your canvas &mdash; never traced onto your art.</p>
         </div>
         <p id="drawing-status" class="status studio-status" role="status" aria-live="polite"></p>
         <div class="canvas-foot">
@@ -421,7 +438,11 @@
       </div>
       <div class="cat-toolbar">
         <div id="cat-filters" class="type-filters" role="group" aria-label="Filter starter assets by type"></div>
-        <button type="button" id="cat-import-all" class="pill primary">Import all into library</button>
+        <div class="cat-controls">
+          <input id="cat-search" type="search" class="cat-search" placeholder="Filter starter assets&hellip;" aria-label="Filter starter assets">
+          <button type="button" id="cat-import-selected" class="pill" hidden>Import selected (0)</button>
+          <button type="button" id="cat-import-all" class="pill primary">Import all into library</button>
+        </div>
       </div>
       <p id="cat-status" class="status" role="status" aria-live="polite"></p>
       <div id="cat-grid" class="cat-grid"></div>
@@ -569,8 +590,8 @@
     <dialog id="help" class="sheet" aria-labelledby="help-title">
       <div class="sheet-head"><div><p class="eyebrow">How Inkling keeps you in control</p><h2 id="help-title">You draw. AI assists. You decide.</h2><p class="muted">Every AI step is a draft: compare it, keep it, or toss it. Your lines are never the price of admission, and everything you make is findable and exportable.</p></div><button type="button" id="help-close" class="close" aria-label="Close">&times;</button></div>
       <ol class="help-flow">
-        <li><b>Make an asset</b><span>Draw it, or trace a picture. When you want a hand: Spark an idea, Reference in your style, Moment to see it in a scene, or Refine to clean up. Save: AI names, describes, and tags it.</span></li>
-        <li><b>Find it, browse it</b><span>Voyage AI embeds every asset four ways. Search by words, a doodle, a photo, or another asset; switch perspectives to see what each finds. Patterns shows what you&rsquo;d miss.</span></li>
+        <li><b>Make an asset</b><span>Draw by hand, remix a pre-baked starter, or drop a PSD. When you want a hand: Spark an idea, pin a side-by-side Reference in your style, stage a Moment, or Refine to clean up. Save: AI names, describes, and tags it.</span></li>
+        <li><b>Find it, browse it</b><span>Voyage AI embeds every asset four ways. Search by words, a doodle, a photo, or another asset; see similarity scores and switch perspectives. Patterns shows what you&rsquo;d miss.</span></li>
         <li><b>Export it</b><span>Layered SVG, PSD, OpenRaster, or transparent PNG, or a ZIP of all of them. Named layers for Animate, Harmony, OpenToonz, Krita, Photoshop.</span></li>
       </ol>
       <h3 class="help-sub flow-keys">Stay in flow</h3>
@@ -595,7 +616,7 @@
         <div><dt>Asset</dt><dd>A character, prop, or backdrop: versioned, searchable four ways, exportable.</dd></div>
         <div><dt>Layer</dt><dd>Tracing paper. Draw on one without touching the rest. Exports keep every layer, named.</dd></div>
         <div><dt>Spark</dt><dd>Artist&rsquo;s block? One thing to draw, fitted to your canvas and your library (or to a pattern Voyage found). You draw it; a blue-pencil start is optional.</dd></div>
-        <div><dt>Reference</dt><dd>&ldquo;A left fist&rdquo;, &ldquo;the paw from behind&rdquo;: AI draws just that part in your layer&rsquo;s style, beside your work, as its own layer to look at, trace, or delete.</dd></div>
+        <div><dt>Reference</dt><dd>&ldquo;A left fist&rdquo;, &ldquo;the paw from behind&rdquo;, or your own photo: pinned side-by-side next to your paper in your layer&rsquo;s style, never auto-traced onto your art.</dd></div>
         <div><dt>Moment</dt><dd>Your drawing in a scene or situation. Your lines are pasted back untouched; the backdrop becomes its own bottom layer, and the color picture is kept with the asset.</dd></div>
         <div><dt>Refine</dt><dd>Pick a layer and, if you like, say how. AI chooses the edits (round this, straighten that, smooth those); code applies them to your own strokes.</dd></div>
         <div><dt>Bring in</dt><dd>Drop a PSD (Photoshop, Procreate, Clip Studio), OpenRaster (Krita, GIMP), or PNG anywhere. Every layer comes in exactly as painted, as an asset: named, tagged, searchable four ways. Drop the same file again for its next version; what you drew here stays on top.</dd></div>

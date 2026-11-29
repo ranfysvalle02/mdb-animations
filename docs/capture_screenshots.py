@@ -190,14 +190,14 @@ def main() -> None:
             page.keyboard.press("Enter")
             page.wait_for_timeout(600)
 
-            # Reference: a part the artist needs, in the style of their layer, beside it
+            # Reference: a visual sheet pinned beside the canvas, in the style of their layer
             page.click("#reference-now")
             page.fill("#refine-how", "its paw, seen from below")
             page.click("#refine-go")
-            page.wait_for_selector("#spark-tray >> text=Add as a layer", timeout=120_000)
+            page.wait_for_selector("#ref-img:not([hidden])", timeout=120_000)
             page.wait_for_timeout(1500)
             studio_shot(page, "04c-reference.png")
-            page.keyboard.press("Enter")
+            page.click("#ref-keep")
             page.wait_for_timeout(600)
 
             # Moment: the drawing, untouched, in a scene

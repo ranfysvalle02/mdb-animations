@@ -592,13 +592,14 @@ def test_prebaked_catalog_lists_renders_and_imports_without_ai(client):
     http.assets.imported_catalog.return_value = {"little-fox": ASSET_ID}
     cat = http.get("/api/catalog").json()["items"]
     assert len(cat) == len(PREBAKED) and any(item["slug"] == "little-fox" and item["imported_id"] == ASSET_ID for item in cat)
-    assert http.get("/api/catalog/cozy-lantern").json()["name"] == "Cozy Lantern"
+    assert http.get("/api/catalog/wizard-hat").json()["name"] == "Wizard Hat"
+    assert http.get("/api/catalog/cozy-lantern").status_code == 404
     assert http.get("/api/catalog/no-such-item").status_code == 404
-    png = http.get("/api/catalog/cozy-lantern/image")
+    png = http.get("/api/catalog/wizard-hat/image")
     assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
-    http.assets.import_prebaked.return_value = [{"id": OTHER_ID, "name": "Cozy Lantern"}]
+    http.assets.import_prebaked.return_value = [{"id": OTHER_ID, "name": "Wizard Hat"}]
     http.assets.counts.return_value = {"assets": 2}
-    res = http.post("/api/catalog/import", json={"slugs": ["cozy-lantern"]}).json()
-    assert res["imported"][0]["name"] == "Cozy Lantern" and res["library"]["assets"] == 2
+    res = http.post("/api/catalog/import", json={"slugs": ["wizard-hat"]}).json()
+    assert res["imported"][0]["name"] == "Wizard Hat" and res["library"]["assets"] == 2
     assert http.post("/api/catalog/import", json={}).status_code == 422
 

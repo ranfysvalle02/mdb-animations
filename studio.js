@@ -1246,7 +1246,7 @@
   // ---------------------------------------------------------------- the AI rail: AI keeps to its lane, beside the paper
   // On wide screens every AI panel docks in a rail that slides open next to the canvas (the canvas resizes; nothing ever
   // covers the drawing). On phones they float as cards, as there's no room beside the paper.
-  const AI_PANELS = ['spark-card', 'refine-pick', 'moment-pick'];
+  const AI_PANELS = ['spark-card', 'ref-card', 'refine-pick', 'moment-pick'];
   const panelHome = $('spark-card').parentNode;
   const wideScreen = matchMedia('(min-width: 1024px)');
   const railed = () => wideScreen.matches;
@@ -1264,7 +1264,7 @@
   for (const id of AI_PANELS) railWatch.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
   wideScreen.addEventListener('change', dockPanels);
   dockPanels();
-  $('ai-rail-close').addEventListener('click', () => { closeSpark(); closeRefinePick(); closeMoment(); });
+  $('ai-rail-close').addEventListener('click', () => { closeSpark(); closeRefCard(); closeRefinePick(); closeMoment(); });
 
   // While the pen is down in Focus, the chrome steps back so the page is all there is.
   canvas.addEventListener('pointerdown', () => { if (pointer !== null) document.body.classList.add('inking'); });
@@ -1448,9 +1448,9 @@
   const PICK = {
     refine: { button: 'refine-now', title: 'Refine what?', go: 'Refine it', required: false,
       placeholder: 'How? Optional: \u201cbigger ears\u201d, \u201csmoother lines\u201d\u2026', note: 'A preview: nothing changes until you keep it.' },
-    reference: { button: 'reference-now', title: 'Reference, in the style of\u2026', go: 'Draw reference', required: true,
-      placeholder: 'What do you need? e.g. \u201ca left fist\u201d, \u201cthe paw from behind\u201d',
-      note: 'AI draws just that part, in this layer\u2019s style, beside it on its own layer. Trace it, or delete it.' }
+    reference: { button: 'reference-now', title: 'Side-by-side reference, matching\u2026', go: 'Show reference', required: true,
+      placeholder: 'What do you need to look at? e.g. \u201ca left fist\u201d, \u201cthe paw from behind\u201d',
+      note: 'Opens side-by-side beside your canvas in this layer\u2019s style so you draw it yourself \u2014 never traced.' }
   };
   let pickMode = 'refine';
   for (const mode of Object.keys(PICK)) {
@@ -1534,8 +1534,7 @@
     activeId = layer.id;
     renderLayersPanel();
     if (pickMode === 'reference') {
-      flashTray(`\u270b Drawing \u201c${how}\u201d in the style of ${refinedLabel(layer)}\u2026 keep drawing.`);
-      startSpark('reference', how);
+      openRefCard(how, layer);
       return;
     }
     flashTray(`\u2726 Refining ${refinedLabel(layer)}${how ? `: \u201c${how}\u201d` : ''}\u2026 keep drawing.`);
@@ -1656,14 +1655,12 @@
     renderTray();
     try {
       const result = await postJSON(`/api/sparks/${kind}`, body);
-      // Pictures become the artist's medium before they're shown: strokes on a layer, traced right here.
-      if (kind === 'reference') result.strokes = await referenceStrokes(result, target);
       if (kind === 'moment') {
         spark.img = await loadImage(result.image);
         result.strokes = await pictureStrokes(dataBlob(result.backdrop), { ai: true },
           { box: { x: 0, y: 0, w: W, h: H }, budget: Math.min(MAX_POINTS * 0.5, MAX_POINTS - pointCount - 200) });
       }
-      if ((kind === 'reference' || kind === 'moment') && !result.strokes.length) throw new Error('there were no lines to trace in what came back. Try other words.');
+      if (kind === 'moment' && !result.strokes.length) throw new Error('there were no lines to trace in what came back. Try other words.');
       if (!sparks.includes(spark)) return; // canvas cleared or replaced meanwhile
       spark.result = result;
       spark.status = 'ready';
@@ -1690,22 +1687,83 @@
     link.download = `${name.replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'moment'}.png`;
     link.click();
   }
-  const darkInk = hex => 0.299 * parseInt(hex.slice(1, 3), 16) + 0.587 * parseInt(hex.slice(3, 5), 16) + 0.114 * parseInt(hex.slice(5, 7), 16) < 90;
-  // A reference lands beside the layer it matches (right, else left, else a corner), about its size.
-  function besideBox(layer) {
-    const b = layerBounds(layer) || { x: W * 0.35, y: H * 0.25, w: W * 0.3, h: H * 0.5 };
-    const side = clampTo(Math.max(b.w, b.h) * 0.75, 150, 340);
-    const y = clampTo(b.y + (b.h - side) / 2, 8, H - side - 8);
-    if (W - (b.x + b.w) >= side + 24) return { x: b.x + b.w + 16, y, w: side, h: side };
-    if (b.x >= side + 24) return { x: b.x - side - 16, y, w: side, h: side };
-    return { x: W - side - 12, y: H - side - 12, w: side, h: side };
+
+  // ---------------------------------------------------------------- Side-by-side Reference (never auto-traced)
+  let currentRef = null; // { prompt, layerId, spark_id, image, kept }
+  let refAsk = 0;
+  function closeRefCard() {
+    refAsk++;
+    $('reference-now').classList.remove('working', 'ready');
+    $('ref-card').hidden = true;
+    $('reference-now').setAttribute('aria-expanded', 'false');
   }
-  async function referenceStrokes(result, layer) {
-    const strokes = await pictureStrokes(dataBlob(result.image), { ai: true },
-      { box: besideBox(layer), budget: Math.min(MAX_POINTS * 0.3, MAX_POINTS - pointCount - 200) });
-    // Dark lines wear the artist's own ink and weight; colored ones keep their color.
-    return strokes.map(stroke => (darkInk(stroke.color) ? { ...stroke, color: result.ink.color, width: clampTo(result.ink.width, 1, 24) } : stroke));
+  async function openRefCard(prompt, layer) {
+    const ask = ++refAsk;
+    if (!railed()) { closeSpark(); closeMoment(); }
+    currentRef = { prompt, layerId: layer.id, spark_id: null, image: null, kept: false };
+    $('ref-kicker').textContent = `Reference \u00b7 ${layer.name} style`;
+    $('ref-title').textContent = prompt;
+    $('ref-img').hidden = true;
+    $('ref-img').removeAttribute('src');
+    $('ref-loading').hidden = false;
+    $('ref-loading').textContent = `Drawing \u201c${prompt}\u201d in ${layer.name}\u2019s style\u2026`;
+    $('ref-keep').disabled = true;
+    $('ref-keep').textContent = 'Keep on shelf';
+    $('ref-again').disabled = false;
+    $('ref-card').hidden = false;
+    $('reference-now').setAttribute('aria-expanded', 'true');
+    $('reference-now').classList.add('working');
+    try {
+      const res = await postJSON('/api/sparks/reference', JSON.stringify({
+        prompt, title: $('title').value.trim().slice(0, 120), target: layers.indexOf(layer), layers: docLayers(),
+      }));
+      if (ask !== refAsk) return;
+      currentRef.image = res.image;
+      currentRef.spark_id = res.spark_id;
+      $('ref-img').src = res.image;
+      $('ref-img').hidden = false;
+      $('ref-loading').hidden = true;
+      $('ref-keep').disabled = false;
+      $('reference-now').classList.remove('working');
+      $('reference-now').classList.add('ready');
+      logEvent('ai', 'Reference', `Side-by-side "${prompt}"`);
+    } catch (error) {
+      if (ask !== refAsk) return;
+      $('reference-now').classList.remove('working');
+      $('ref-loading').textContent = error.message;
+    }
   }
+  $('ref-close').addEventListener('click', closeRefCard);
+  $('ref-again').addEventListener('click', () => {
+    if (!currentRef) return;
+    const layer = layers.find(l => l.id === currentRef.layerId) || refineTarget(true);
+    if (layer) openRefCard(currentRef.prompt, layer);
+  });
+  $('ref-keep').addEventListener('click', () => {
+    if (!currentRef?.spark_id || currentRef.kept) return;
+    currentRef.kept = true;
+    keptSparks.push(currentRef.spark_id);
+    $('ref-keep').textContent = '\u2713 Kept for asset';
+    $('ref-keep').disabled = true;
+    flashTray('Reference kept! It will join this asset\u2019s Sparks shelf when you save.');
+  });
+  $('ref-upload').addEventListener('click', () => $('ref-photo-file').click());
+  $('ref-photo-file').addEventListener('change', () => {
+    const file = $('ref-photo-file').files[0];
+    $('ref-photo-file').value = '';
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    currentRef = { prompt: file.name.replace(/\.\w+$/, ''), layerId: activeId, spark_id: null, image: url, kept: false };
+    $('ref-kicker').textContent = 'Reference \u00b7 Your photo';
+    $('ref-title').textContent = currentRef.prompt;
+    $('ref-img').src = url;
+    $('ref-img').hidden = false;
+    $('ref-loading').hidden = true;
+    $('ref-keep').disabled = true;
+    $('ref-keep').textContent = 'Local photo';
+    $('ref-card').hidden = false;
+    $('reference-now').setAttribute('aria-expanded', 'true');
+  });
 
   // AI layers land as their own layer: a sketch faint *under* the artist's ink, a reference beside its layer, a moment's
   // backdrop at the very bottom. All of it is the artist's to trace over, move, or delete.
@@ -2319,9 +2377,9 @@
     const savedAsset = editing?.kind === 'asset' && revision === savedRevision;
     const name = $('title').value.trim() || (backdrop ? 'your backdrop' : 'your asset');
     const blank = canvasIsBlank();
-    const hint = blank ? `Draw ${backdrop ? 'a place' : 'a character or prop'}, rough is fine. Stuck? <b>Spark</b> an idea. Painted elsewhere? <b>Bring in</b> a PSD, or drop it here.`
+    const hint = blank ? `Draw ${backdrop ? 'a place' : 'a character or prop'}, rough is fine. Stuck? <b>Spark</b> an idea or pin a side-by-side <b>Reference</b>. Painted elsewhere? <b>Bring in</b> a PSD.`
       : savedAsset ? `<b>${esc(name)}</b> is saved and searchable four ways. <b>Export</b> it to your animation software, or <b>Find similar</b>.`
-        : `Need a hand or a pose to look at? <b>Reference</b>. Rough lines? <b>Refine</b>. Happy? <b>Save</b> so Voyage embeds it four ways.`;
+        : `Need a pose or detail to look at? Side-by-side <b>Reference</b>. Rough lines? <b>Refine</b>. Happy? <b>Save</b> so Voyage embeds it four ways.`;
     const steps = [
       { label: 'Draw', state: savedAsset ? 'done' : 'now' },
       { label: 'Save', state: savedAsset ? 'done' : blank ? '' : 'next-up', run: !savedAsset && !blank ? () => $('save-form').requestSubmit() : null,
@@ -2547,23 +2605,6 @@
     }
     return strokes.slice(0, Math.min(600, MAX_STROKES - allStrokes().length));
   }
-  async function addPicture(blob, { flags, name, how }) {
-    const strokes = await pictureStrokes(blob, flags);
-    if (!strokes.length) { flashTray('No lines found in that picture. Try one with clearer outlines.', true); return; }
-    if (layers.length >= MAX_LAYERS || pointCount + countPoints(strokes) > MAX_POINTS) { flashTray('No room for that picture on this canvas.', true); return; }
-    pushUndo();
-    const blank = layers.find(layer => !layer.strokes.length && !layer.asset && !layer.backdrop);
-    const layer = blank || newLayer(name.slice(0, 40));
-    layer.strokes = strokes.map(stroke => ({ ...stroke, seq: nextSeq() }));
-    if (!blank) layers.push(layer);
-    activeId = layer.id;
-    recount();
-    rebuildAll();
-    renderLayersPanel();
-    logEvent(flags.ai ? 'ai' : 'artist', flags.ai ? 'Picture, traced' : 'Image, traced', `${how}: ${plural(strokes.length, 'stroke')}, ${countPoints(strokes).toLocaleString()} points`);
-    message('drawing-status', `\u2713 ${how}: ${plural(strokes.length, 'stroke')} you can edit. \u2726 Refine cleans it up; Save, and it\u2019s an asset.`, false, [
-      { label: '\u21b6 Undo', run: () => { undo(); message('drawing-status', 'Undone.'); } }]);
-  }
   // ---------------------------------------------------------------- bring in: the asset brain beside the artist's own tools
   // A PSD, an OpenRaster file, or a picture becomes an asset with every layer's pixels exactly as painted: named,
   // described, embedded four ways. Dropping the same file again makes its next version (what was drawn here stays on top).
@@ -2631,15 +2672,6 @@
     const welcome = !$('drop-zone').hidden;
     $('drop-zone').hidden = true;
     if (welcome) bringIn(event.dataTransfer.files);
-  });
-  $('from-image').addEventListener('click', () => $('image-file').click());
-  $('image-file').addEventListener('change', async () => {
-    const file = $('image-file').files[0];
-    $('image-file').value = '';
-    if (!file) return;
-    flashTray('\u2726 Tracing your picture into strokes\u2026');
-    try { await addPicture(file, { flags: { kit: true }, name: file.name.replace(/\.\w+$/, ''), how: `Traced ${file.name}` }); }
-    catch { flashTray('That file couldn\u2019t be read as a picture.', true); }
   });
   // ---------------------------------------------------------------- Find similar: the drawing is the query
   function showLibrary() {
@@ -3222,26 +3254,39 @@
   // Library selection & organize state
   let selecting = false;
   const selectedIds = new Set();
+  let lastSelectedIndex = -1;
   let visibleItems = [];
   let assetTypeFilter = '';
   let librarySort = 'recent';
 
   function syncBulkBar() {
     $('select-toggle').setAttribute('aria-pressed', String(selecting));
-    $('select-toggle').textContent = selecting ? 'Done' : 'Organize';
+    $('select-toggle').innerHTML = selecting
+      ? 'Done'
+      : '<svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8.5 12l2.5 2.5L16 9.5"/></svg> Select';
     $('bulk-bar').hidden = !selecting;
     $('results').classList.toggle('selecting', selecting);
     if (!selecting) return;
     const count = selectedIds.size;
     $('bulk-count').textContent = `${count} selected`;
     $('bulk-delete').disabled = count === 0;
+    $('bulk-delete').textContent = count ? `Delete (${count})` : 'Delete selected';
     $('bulk-all').textContent = visibleItems.length && visibleItems.every(i => selectedIds.has(i.id)) ? 'Deselect all' : 'Select all';
   }
-  function toggleSelectItem(id) {
-    if (selectedIds.has(id)) selectedIds.delete(id);
-    else selectedIds.add(id);
-    document.querySelectorAll(`.asset-card[data-id="${id}"]`).forEach(card => {
-      const on = selectedIds.has(id);
+  function toggleSelectItem(id, shiftKey = false) {
+    if (!selecting) selecting = true;
+    const idx = visibleItems.findIndex(i => i.id === id);
+    if (shiftKey && lastSelectedIndex >= 0 && idx >= 0) {
+      const lo = Math.min(lastSelectedIndex, idx);
+      const hi = Math.max(lastSelectedIndex, idx);
+      for (let i = lo; i <= hi; i++) selectedIds.add(visibleItems[i].id);
+    } else {
+      if (selectedIds.has(id)) selectedIds.delete(id);
+      else selectedIds.add(id);
+    }
+    if (idx >= 0) lastSelectedIndex = idx;
+    document.querySelectorAll('.asset-card').forEach(card => {
+      const on = selectedIds.has(card.dataset.id);
       card.classList.toggle('is-selected', on);
       const box = card.querySelector('.card-check');
       if (box) box.setAttribute('aria-checked', String(on));
@@ -3359,7 +3404,7 @@
     check.setAttribute('aria-checked', String(selectedIds.has(item.id)));
     check.setAttribute('aria-label', `Select ${item.name}`);
     check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
-    check.addEventListener('click', event => { event.stopPropagation(); toggleSelectItem(item.id); });
+    check.addEventListener('click', event => { event.stopPropagation(); toggleSelectItem(item.id, event.shiftKey); });
 
     const text = el('span', 'card-text');
     const titleRow = el('strong', '');
@@ -3383,7 +3428,7 @@
       actionButton('Similar', '', 'Similar|Its own four vectors are the query: no new embedding.', () => findSimilar(item)),
       actionButton('Open', '', 'Open|Its page: description, tags, organize, look-alikes, family, and versions.', () => openAssetPage(item)),
       delBtn);
-    const thumb = thumbButton(item, `Open ${item.name}`, () => (selecting ? toggleSelectItem(item.id) : openAssetPage(item)));
+    const thumb = thumbButton(item, `Open ${item.name}`, event => (selecting ? toggleSelectItem(item.id, event.shiftKey) : openAssetPage(item)));
     thumb.append(check);
     thumb.draggable = true;
     thumb.addEventListener('dragstart', event => {
@@ -4188,6 +4233,14 @@
   // ---------------------------------------------------------------- pre-baked starter assets catalog
   let catalogItems = [];
   let catalogType = '';
+  let catalogQuery = '';
+  const catSelected = new Set();
+  function syncCatalogControls() {
+    const pickable = catalogItems.filter(i => !i.imported_id && catSelected.has(i.slug)).length;
+    $('cat-import-selected').hidden = pickable === 0;
+    $('cat-import-selected').textContent = `Import selected (${pickable})`;
+    $('cat-import-all').disabled = !catalogItems.some(i => !i.imported_id);
+  }
   function renderCatalog() {
     $('cat-filters').replaceChildren(...TYPE_FILTERS.map(([val, label]) => {
       const btn = el('button', 'filter-chip', label);
@@ -4196,10 +4249,13 @@
       btn.addEventListener('click', () => { catalogType = val; renderCatalog(); });
       return btn;
     }));
-    const shown = catalogType ? catalogItems.filter(i => i.type === catalogType) : catalogItems;
-    $('cat-import-all').disabled = !catalogItems.some(i => !i.imported_id);
+    const q = catalogQuery.trim().toLowerCase();
+    const shown = catalogItems.filter(i => (!catalogType || i.type === catalogType)
+      && (!q || i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q) || i.tags.some(t => t.includes(q))));
+    syncCatalogControls();
     $('cat-grid').replaceChildren(...shown.map((item, idx) => {
-      const card = el('article', 'card cat-card');
+      const selected = !item.imported_id && catSelected.has(item.slug);
+      const card = el('article', `card cat-card${selected ? ' is-selected' : ''}`);
       card.style.setProperty('--i', Math.min(idx, 12));
       const thumb = el('div', 'thumb-button');
       const img = el('img');
@@ -4207,6 +4263,26 @@
       img.alt = '';
       img.loading = 'lazy';
       thumb.append(img);
+      if (!item.imported_id) {
+        const check = el('button', 'card-check');
+        check.type = 'button';
+        check.setAttribute('role', 'checkbox');
+        check.setAttribute('aria-checked', String(selected));
+        check.setAttribute('aria-label', `Select ${item.name}`);
+        check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
+        check.addEventListener('click', e => {
+          e.stopPropagation();
+          if (catSelected.has(item.slug)) catSelected.delete(item.slug);
+          else catSelected.add(item.slug);
+          renderCatalog();
+        });
+        thumb.append(check);
+        thumb.addEventListener('click', () => {
+          if (catSelected.has(item.slug)) catSelected.delete(item.slug);
+          else catSelected.add(item.slug);
+          renderCatalog();
+        });
+      }
       const text = el('div', 'card-text');
       const titleRow = el('strong', '');
       titleRow.append(el('span', 'card-title', item.name), el('span', 'card-meta-pill', `${typeLabel(item.type)} \u00b7 ${plural(item.layer_count, 'layer')}`));
@@ -4240,6 +4316,9 @@
     if (offline) { flashTray(OFFLINE_NOTE, true); return; }
     if (!$('catalog').open) $('catalog').showModal();
     $('cat-grid').replaceChildren();
+    $('cat-search').value = '';
+    catalogQuery = '';
+    catSelected.clear();
     message('cat-status', 'Loading pre-baked starter assets\u2026');
     try {
       const data = await api('/api/catalog');
@@ -4247,18 +4326,24 @@
       renderCatalog();
       const remaining = catalogItems.filter(i => !i.imported_id).length;
       message('cat-status', remaining
-        ? `${catalogItems.length} pre-baked assets ready. Import any of them or remix them straight on the canvas.`
+        ? `${catalogItems.length} pre-baked assets ready. Check multiple to import together, or remix any on the canvas.`
         : 'All pre-baked starter assets are in your library.');
     } catch (error) {
       message('cat-status', error.message, true);
     }
   }
   async function importCatalogSlugs(slugs, label = null) {
-    message('cat-status', label ? `Importing "${label}" and embedding four ways\u2026` : 'Importing starter pack into your library\u2026');
+    message('cat-status', label ? `Importing "${label}" and embedding four ways\u2026` : 'Importing selected assets into your library\u2026');
     try {
       const res = await postJSON('/api/catalog/import', JSON.stringify(slugs ? { slugs } : { all: true }));
       const byName = new Map((res.imported || []).map(a => [a.name, a.id]));
-      catalogItems = catalogItems.map(item => (byName.has(item.name) ? { ...item, imported_id: byName.get(item.name) } : item));
+      catalogItems = catalogItems.map(item => {
+        if (byName.has(item.name)) {
+          catSelected.delete(item.slug);
+          return { ...item, imported_id: byName.get(item.name) };
+        }
+        return item;
+      });
       if (account && res.library) { account.library = res.library; renderAccount(); }
       renderCatalog();
       await loadGallery(currentQuery);
@@ -4290,6 +4375,12 @@
     }
   }
   $('catalog-open').addEventListener('click', openCatalog);
+  $('launcher-catalog').addEventListener('click', openCatalog);
+  $('cat-search').addEventListener('input', () => { catalogQuery = $('cat-search').value; renderCatalog(); });
+  $('cat-import-selected').addEventListener('click', () => {
+    const slugs = [...catSelected];
+    if (slugs.length) importCatalogSlugs(slugs);
+  });
   $('cat-close').addEventListener('click', () => $('catalog').close());
   $('cat-import-all').addEventListener('click', () => importCatalogSlugs(null));
   $('catalog').addEventListener('click', e => { if (e.target === $('catalog')) $('catalog').close(); });
