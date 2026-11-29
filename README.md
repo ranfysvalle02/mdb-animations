@@ -90,9 +90,14 @@ back out as PSD, ORA, SVG (pixels embedded), or PNG.
 </p>
 
 **✏️ Create an asset (or start from the 23-asset Starter pack).** Layers, pressure, shapes with fills, an eraser per
-layer, a stamp brush made of your own art, starters (beach, mountains, a city, a character sheet), a **23-asset
-pre-baked Starter pack** you can search, multi-select, and import into your library, and Focus mode for finger and
-pencil. Rough is fine.
+layer, **🎨 Fill & section tint** (`G` — tap closed shapes to fill them, tap a line to recolor it, or drag across a
+portion of any line to tint just that section), **🌈 Chain color** (`C` or `1`–`7` mid-stroke — pause or stop to
+switch colors and weld seamlessly onto the tip of your last line), a **📷 Photo sketch** converter (upload any photo
+for an instant monochrome graphite underdrawing on transparent paper, or ask Gemini for a clean B&W pencil sketch),
+**🪄 Magic Extract** (`W` — tap any subject on a photo, raster layer, or drawing to isolate it with Google MediaPipe
+MagicTouch and lift it onto its own layer), a stamp brush made of your own art, starters (beach, mountains, a city, a
+character sheet), a **23-asset pre-baked Starter pack** you can search, multi-select, and import into your library, and
+Focus mode for finger and pencil. Rough is fine.
 
 **AI, when you ask.** Four tools in the toolbar, side by side—Spark, Moment, and Refine are previews you keep (Enter),
 compare (**👁 Hold**), retry (**↻**), or skip (Esc), while **✋ Reference** opens side-by-side beside the canvas:
@@ -102,7 +107,8 @@ compare (**👁 Hold**), retry (**↻**), or skip (Esc), while **✋ Reference**
 | 💡 **Spark** (`I`) | nothing; it's for artist's block | One prompt to draw, a playful rule, and *why it fits* (it reads your canvas and your library, or a pattern Voyage found). **✏️ Draw it** pins it above the canvas; **✦ Sketch a start** adds a faint blue-pencil layer. |
 | ✋ **Reference** (`H`) | *"a left fist"*, *"the paw from behind"* | A clean visual reference sheet in your layer's style, pinned **side-by-side** in the AI rail beside your canvas (or **Pin photo** from your device)—never traced onto your art. Keep it on the asset's Sparks shelf or try another. |
 | 🎬 **Moment** | *"on a stormy pier at night"* | Your drawing in a scene. Your own pixels are pasted back over the result, so your lines are untouched; the backdrop becomes its own bottom layer, and the full-color picture is kept with the asset. |
-| ✦ **Refine** | a layer, and how (optional) | Gemini sees your strokes numbered and answers with edits from a small vocabulary (`smooth`, `line`, `curve`, `circle`, `ellipse`, `close`, `delete`, `transform`), never a redraw. The studio runs the plan with exact geometry. |
+| ✦ **Refine** (`R`) | one or more layers, and how (optional) | Gemini sees your strokes numbered and answers with edits from a small vocabulary (`smooth`, `line`, `curve`, `circle`, `ellipse`, `close`, `delete`, `transform`), never a redraw. Select multiple layers to **Combine & refine** onto a brand-new merged layer while keeping your original layers untouched. |
+| 🪄 **Magic Extract** (`W`) | tap any object on a photo, raster, or drawing | Browser-side **MediaPipe Interactive Segmenter** (`MagicTouch`) highlights the object in ~20 ms—**Lift to new layer**, **Cut & lift** (extracts and removes from the source), or **Find similar** in Voyage. Works inside **Photo sketch** uploads too. |
 
 <p align="center">
   <img src="docs/screenshots/04-spark.png" alt="AI Spark: one prompt, a rule, and why it fits the artist's library" width="49%">
@@ -229,19 +235,19 @@ offline checks, `pyflakes`, and a build of the Docker image. Refresh the screens
 ## How it works
 
 ```
-studio (one HTML page, vanilla JS)
+studio (zero-build ES modules in js/, plus MediaPipe MagicTouch in browser)
   │  strokes: points + pressure + order + provenance, in layers
   ▼
-FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Moments, Refine plans, variations (previews)
+FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Moments, Refine plans, Photo B&W sketch, variations
   │
-  ├─ Pillow ................. renders strokes exactly like the browser (previews, embeddings, PSD/ORA/PNG export)
-  ├─ ingest.py .............. PSD and OpenRaster in, layer for layer, pixels untouched
+  ├─ Pillow ................. renders strokes exactly like the browser (previews, embeddings, PSD/ORA/PNG export, Dodge pencil filter)
+  ├─ ingest.py .............. PSD/ORA in layer-for-layer + monochrome B&W graphite pencil-sketch filter
   ├─ export.py .............. SVG (vector layers), PSD (written directly), ORA, PNG, ZIP
   ├─ patterns.py ............ twins, rhymes, drift, themes & gaps, loners: numpy over stored vectors
   └─ Cinematlas ── Voyage AI . one joint vector + one vector per part (late=True), per asset
            └──── MongoDB Atlas  assets (4 vector paths, one index, owner/type/tags/hand_share/colors filters),
                                 asset_versions, sparks (the AI help kept with each asset; unkept ones expire),
-                                rasters (imported layer pixels, once per owner by content hash)
+                                rasters (imported & Magic Extract layer pixels, once per owner by content hash)
 ```
 
 - **Four vectors, one space.** [`backend/assets.py`](backend/assets.py) declares the embedding as
@@ -266,8 +272,9 @@ FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Mome
 - **Moments keep the artist's pixels.** The canvas is sent framed 3:2, the result is cropped back, and the drawing's
   silhouette (ink, grown a little, enclosed paper filled) is whited out of the backdrop; the artist's own rendering is
   composited back on top. The backdrop alone is what the browser traces into a layer.
-- **Refine is a plan.** [`backend/ai.py`](backend/ai.py) `REFINE_OPS` and `studio.js` `applyEdits` share a small edit
-  vocabulary; the model picks operations and stroke numbers, the browser does the geometry.
+- **Refine is a plan.** [`backend/ai.py`](backend/ai.py) `REFINE_OPS` and [`js/ai-flows.js`](js/ai-flows.js) `applyEdits` share a small edit
+  vocabulary; the model picks operations and stroke numbers, the browser does the geometry (and can merge multiple layers into a new combined layer without modifying originals).
+- **Magic Extract runs locally in the browser.** [`js/magic.js`](js/magic.js) lazy-loads MediaPipe Interactive Segmenter (`MagicTouch`) in WebAssembly/WebGL to segment any clicked subject in ~20 ms, lifting cutouts onto new raster or vector layers and persisting raster cutouts via `POST /api/rasters`.
 - **Private by construction.** Every `/api` call is bound to an m-stash member before any endpoint runs; every read,
   write, and vector search carries `owner` (a filter field on every index); the session token lives only in an
   `HttpOnly`, `SameSite=Strict` cookie. Hourly budgets cap billable calls per member (`INKLING_AI_PER_HOUR`,
@@ -287,7 +294,8 @@ FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Mome
 | `GET /api/assets/{id}/versions` · `/versions/{n}/image` · `/image` | Version history with art math, and PNGs |
 | `POST /api/assets/similar` | The duplicate check for an unsaved drawing (`layers`) |
 | `POST /api/import` | Bring in a file (raw body, name in `X-Filename`): PSD, ORA, PNG, JPEG, WebP → `{status: new \| version \| unchanged, asset, imported}`. The same file name again makes the next version |
-| `GET /api/rasters/{sha256}` | An imported layer's pixels (content-addressed PNG, private, cacheable forever) |
+| `GET /api/rasters/{sha256}` · `POST /api/rasters` | Fetch or store an imported/extracted layer's transparent pixels (content-addressed PNG, private) |
+| `POST /api/sketch/photo` | Convert an uploaded photo `{image, name, mode: filter\|ai, strength}` into a transparent B&W graphite pencil-sketch raster layer |
 | `POST /api/sparks/idea` | AI Spark: `{title?, layers?, seed?, avoid[]}` → `{prompt, rule, why, spark_id}` |
 | `POST /api/sparks/reference` · `/moment` | AI Reference `{prompt, target, layers}` → `{note, image, ink, spark_id}` (side-by-side sheet); AI Moment `{prompt, layers}` → `{note, image, backdrop, spark_id}` |
 | `POST /api/sparks/sketch` · `/refine` | A blue-pencil start; a Refine plan of edits (previews) |

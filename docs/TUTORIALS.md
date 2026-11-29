@@ -73,22 +73,40 @@ again: it's the next version, and anything you drew here stays on top.
 library) to browse 23 pre-baked, multi-layer characters, props, effects, and backdrops. Search by keyword, check the
 ones you want, and import them into your ecosystem in one tap—or click any card to remix it on the canvas.
 
+**📷 Photo sketch.** Have a pose reference or photo you want to draw over? Tap **Photo sketch** in the studio header
+to convert any PNG, JPEG, or WebP into a transparent **black & white graphite pencil layer**:
+
+- Slide **Pencil weight** for a live instant Dodge-blend filter, or choose **✦ AI pencil sketch** to have Gemini draw
+  clean monochrome pencil contours.
+- Tap directly on any subject inside the preview to isolate just that object with **MagicTouch**, then add it as a
+  pencil underdrawing or click **✦ Lift color cutout** to place the isolated subject onto its own color layer.
+
 ## 3. AI as your tool
 
 Every AI tool keeps to its lane—Spark, Moment, and Refine are previews first (**Keep** with Enter, **👁 Hold to compare**,
 **↻** another try, or **Skip** with Esc), while **✋ Reference** opens side-by-side beside your drawing. After
 you keep a draft, **↶ Undo** puts everything back exactly as it was, and every AI stroke stays marked as AI, forever.
 
-**✦ Refine** cleans up your lines:
+**✦ Refine & Combine layers** cleans up your lines—or merges multiple layers cleanly:
 
-1. Draw something rough: a wobbly head, two ears.
-2. Tap **✦ Refine**, pick the layer, and (if you like) say how: *"a rounder head"*, *"smoother lines"*, *"bigger ears"*.
-3. Gemini sees your strokes numbered and answers with a **plan**, not a picture: `circle(S0) · smooth(S1, S2)`. The
-   studio's own geometry runs it on your strokes and shows a preview. Keep drawing while it works.
+1. Draw something rough: a wobbly head on `Layer 1`, two ears on `Layer 2`.
+2. Tap **✦ Refine**, check one or more layers (or tap **Select all**), and (if you like) say how: *"a rounder head"*,
+   *"combine and smooth lines"*, *"bigger ears"*.
+3. When 2+ layers are selected (or **Combine into a new layer** is checked), Gemini plans edits across the combined
+   drawing and **Keep it** creates a brand-new merged layer (`Combined (...)`) while keeping your original layers
+   **100% untouched** (with a one-tap **Hide originals** shortcut).
 
 ![Refine previews circle(S0): the plan, applied by code to your own stroke](screenshots/04b-refine.png)
 
 Every stroke Refine adds or reshapes is marked as touched by AI; every stroke it leaves alone stays exactly as you drew it.
+
+**🪄 Magic Extract** (`W`) turns any object on a photo, raster layer, or drawn vector layer into its own layer:
+
+1. Select the **Magic Extract** wand (`W`) in the toolbar and tap any object (a character in a photo, or one drawn
+   shape next to others on the same layer).
+2. Google MediaPipe `MagicTouch` highlights the object in milliseconds right in your browser.
+3. Choose **✦ Lift to new layer** (`Enter`) to copy it onto its own layer, **✂ Cut & lift** to also remove it from the
+   original layer, or **◎ Find similar** to search your Voyage library with that cutout.
 
 **✋ Reference** shows a part you need, side-by-side beside your canvas. Pick the layer whose style it should match and
 say what you need: *"its paw, seen from below"*, *"a left fist"*, *"the ear from behind"*. AI draws a clean visual
@@ -201,13 +219,21 @@ No AI here, just the computer doing what computers are good at.
 3. Tap **🖌 Use as brush** (or **Layers › 🖌 Brush**). It becomes a
    stamp brush in the toolbar with its own little icon. Tap the canvas to stamp it; drag to scatter a
    trail with a natural wobble. The size slider (or `[` `]`) sets its size.
-4. Watch the meter in the corner: **✍ 100% your hand**. Stamps are your own strokes, so they stay yours.
+4. **🎨 Fill shapes, tint line sections, and draw multi-color lines**:
+   - **Fill & color (`G`)**: tap inside any closed shape to fill it, tap a stroke to recolor it, or **drag across part
+     of an existing line** to split and recolor just that section.
+   - **Multi-color lines (`1`–`7` mid-stroke or `Chain color` / `C`)**: press `1`–`7` while drawing to switch ink color
+     mid-stroke without lifting your pen, or toggle **Chain color** so each pause or stop advances to the next color
+     and welds seamlessly onto your previous stroke's tip.
+5. Watch the meter in the corner: **✍ 100% your hand**. Stamps and chained lines are your own strokes, so they stay yours.
    Accept an AI draft and the meter says so (**✦ 12% AI**). Tap it for the full breakdown.
 
 ---
 
-**Shortcuts** (press `?` in the studio): `1`–`7` colors · `B` pen · `E` eraser · `V` select & move · `K` stamp brush · `F` Focus ·
-`[` / `]` brush size · `⌘C` `⌘V` `⌘D` copy, paste, duplicate · `⌘K` or `/` search · `⌘E` export · `⌘Z` undo · `Enter` keep an AI draft · `Esc` skip it.
+**Shortcuts** (press `?` in the studio): `1`–`7` colors (also mid-stroke!) · `B` pen · `G` fill & section tint ·
+`W` magic extract · `C` chain color · `E` eraser · `V` select & move · `K` stamp brush · `F` Focus · `[` / `]` brush
+size · `⌘C` `⌘V` `⌘D` copy, paste, duplicate · `⌘K` or `/` search · `⌘E` export · `⌘Z` undo · `Enter` keep an AI draft
+or lift a Magic Extract · `Esc` skip/cancel.
 
 *Screenshots are generated by [`capture_screenshots.py`](capture_screenshots.py) against a running studio,
 so they can be refreshed whenever the UI changes.*
