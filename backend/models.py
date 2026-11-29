@@ -85,7 +85,7 @@ class AssetLink(BaseModel):
 
 
 class RasterRef(BaseModel):
-    """Pixels painted in the artist's own tool (a PSD or ORA layer), placed on the canvas: a box in canvas units."""
+    """Pixels from an imported PSD/ORA/PNG layer, Photo sketch, or Magic Extract cutout, placed on the canvas in normalized units."""
     model_config = ConfigDict(extra="forbid")
     id: str = Field(pattern=RASTER_ID)
     x: float = Field(ge=-4, le=4, allow_inf_nan=False)

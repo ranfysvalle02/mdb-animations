@@ -167,7 +167,7 @@ def check_variations(made: dict) -> None:
 
 
 def check_refine(made: dict) -> None:
-    """Refine is a plan of edits on the artist's own strokes (studio.js applies it), never a redraw."""
+    """Refine is a plan of edits on the artist's own strokes (js/ai-flows.js applies it), never a redraw."""
     from backend.demo import call
 
     asset = call("GET", f"/api/assets/{made['pine']['id']}")

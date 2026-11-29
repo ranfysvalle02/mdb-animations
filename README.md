@@ -1,6 +1,6 @@
 # ✦ Inkling: AI that works for your pencil
 
-[![CI](https://github.com/ranfysvalle02/mdb-animations/actions/workflows/ci.yml/badge.svg)](https://github.com/ranfysvalle02/mdb-animations/actions/workflows/ci.yml)
+[![CI](https://github.com/ranfysvalle02/inkling/actions/workflows/ci.yml/badge.svg)](https://github.com/ranfysvalle02/inkling/actions/workflows/ci.yml)
 
 > **inkling** /ˈɪŋklɪŋ/ *n.* a slight hint or suggestion.
 
@@ -99,8 +99,9 @@ MagicTouch and lift it onto its own layer), a stamp brush made of your own art, 
 character sheet), a **23-asset pre-baked Starter pack** you can search, multi-select, and import into your library, and
 Focus mode for finger and pencil. Rough is fine.
 
-**AI, when you ask.** Four tools in the toolbar, side by side—Spark, Moment, and Refine are previews you keep (Enter),
-compare (**👁 Hold**), retry (**↻**), or skip (Esc), while **✋ Reference** opens side-by-side beside the canvas:
+**AI & smart tools, when you ask.** Four Gemini tools sit side by side in the toolbar—Spark, Moment, and Refine are
+previews you keep (Enter), compare (**👁 Hold**), retry (**↻**), or skip (Esc), while **✋ Reference** opens
+side-by-side beside the canvas—plus **🪄 Magic Extract** (`W`) right in the drawing bar:
 
 | Tool | You say | You get |
 | --- | --- | --- |
@@ -219,7 +220,7 @@ To deploy: [Render + hosted Atlas, step by step](docs/deploy-render.md). To lear
 
 ```sh
 .venv/bin/python -m pytest backend/tests -q            # offline: no keys, no billable calls
-node --check studio.js
+for f in studio.js js/*.js; do node --check "$f"; done
 docker compose exec -T studio python -m backend.smoke_test   # live: billable Voyage and Gemini calls
 ```
 

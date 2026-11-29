@@ -1,9 +1,10 @@
 """Gemini as the artist's assistant, never their replacement: opt-in drafts that stay previews until kept.
 
 - Spark: one prompt to break artist's block (the artist draws it; a blue-pencil start is optional).
-- Reference: a part the artist needs ("a left fist"), drawn in the style of their layer, to look at or trace.
+- Reference: a part the artist needs ("a left fist"), drawn in the style of their layer as a side-by-side sheet (never traced).
 - Moment: the artist's drawing, untouched, inside an AI backdrop or situation.
-- Refine: a plan of edits that studio code applies to the artist's own strokes.
+- Refine: a plan of edits that studio code applies to the artist's own strokes (single layer or non-destructive multi-layer combine).
+- Photo sketch: converts an uploaded image into a monochrome B&W graphite pencil sketch on white paper.
 - Describe: a name, description, and tags written from the picture, so every asset is findable by Voyage search.
 """
 
@@ -133,7 +134,7 @@ class _RefinePlan(BaseModel):
     add: list[_VarStroke]
 
 
-# Refine is a plan of edits the studio's code applies exactly (studio.js applyEdits): the model decides *what*
+# Refine is a plan of edits the studio's code applies exactly (js/ai-flows.js applyEdits): the model decides *what*
 # each stroke should become, never draws coordinates for a stroke the artist already drew.
 REFINE_OPS = ("smooth", "line", "curve", "circle", "ellipse", "close", "delete", "transform")
 MAX_REFINE_EDITS = 40

@@ -105,9 +105,9 @@ python -m backend.smoke_test   # signs in through m-stash and exercises everythi
 | --- | --- | --- |
 | Deploy fails, logs say `Set MONGODB_URI and VOYAGE_API_KEY` | A secret is missing | Add it under **Environment**, then redeploy |
 | Logs show `ServerSelectionTimeoutError` | Atlas is blocking Render | Add Render's outbound IPs (or `0.0.0.0/0` to test) in Atlas **Network Access** |
-| `OperationFailure ... search index` / limit reached | M0 cluster (3-index cap) | Use Flex or M10+ |
+| `OperationFailure ... search index` / limit reached | M0 cluster already has 3 other search indexes | Remove unused indexes, or use Flex / M10+ |
 | `/api/ready` says "Building search indexes" | First boot on this cluster | Wait 1-3 minutes; the studio reconnects by itself |
-| `/api/ready` says "Atlas refused the index setup: ..." | Usually the M0 limit (3 search indexes) or a user without index rights | Use Flex/M10+, or a user with read/write; then redeploy (setup is idempotent) |
+| `/api/ready` says "Atlas refused the index setup: ..." | M0 cluster already at its 3-index cap, or a user without index rights | Free an index slot, use Flex/M10+, or grant read/write; then redeploy (setup is idempotent) |
 | `/api/ready` says "Can't reach MongoDB Atlas" | Network Access or a bad URI | Fix it in Atlas, then redeploy |
 | "Start with the demo library" says there's no demo yet | The background seed hasn't finished (or failed) | Check the logs; or run `python -m backend.seed_demo` in the Shell |
 | Sign-in works but you're signed straight out | The cookie isn't marked `Secure` behind the proxy | Make sure `TRUST_PROXY=1` |

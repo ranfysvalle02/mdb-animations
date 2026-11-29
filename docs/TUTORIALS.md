@@ -17,13 +17,13 @@ Curious how it works? **☰ › Under the hood** explains every moving part in p
 | # | Tutorial | You'll learn |
 | --- | --- | --- |
 | 1 | [Your studio in 30 seconds](#1-your-studio-in-30-seconds) | Sign up, pick the demo library |
-| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Starter pack, Spark |
-| 3 | [AI as your tool](#3-ai-as-your-tool) | Reference, Moment, and Refine: previews you keep or skip |
+| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Starter pack, Photo sketch, Bring in, Spark |
+| 3 | [AI as your tool](#3-ai-as-your-tool) | Refine & Combine layers, Magic Extract, Reference, Moment |
 | 4 | [Save it, grow a cast](#4-save-it-grow-a-cast) | Auto descriptions, the duplicate check, versions, the sparks shelf, variations |
 | 5 | [Find it, browse it](#5-find-it-browse-it) | Four perspectives; words, a sketch, a picture, an asset; Patterns |
 | 6 | [Export it](#6-export-it) | SVG, PSD, OpenRaster, PNG, ZIP, any version |
 | 7 | [How it was made](#7-how-it-was-made) | Breakdown, replay, evolution, the audit trail |
-| 8 | [Your art, multiplied](#8-your-art-multiplied) | Copy, paste, the stamp brush, flow shortcuts |
+| 8 | [Your art, multiplied](#8-your-art-multiplied) | Copy, paste, stamp brush, Fill & Chain color, flow shortcuts |
 
 ---
 
