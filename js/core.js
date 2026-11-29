@@ -29,9 +29,10 @@ export const MAX_PENDING_SPARKS = 3;
 export const TAG_PATTERN = /^[a-z0-9][a-z0-9 -]{0,29}$/;
 export const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
 export const SHAPES = new Set(['line', 'rect', 'ellipse']);
-export const TOOL_KEYS = { b: 'pen', p: 'pen', e: 'eraser', l: 'line', u: 'rect', o: 'ellipse', v: 'move', k: 'stamp' };
+export const TOOL_KEYS = { b: 'pen', p: 'pen', g: 'fill', e: 'eraser', l: 'line', u: 'rect', o: 'ellipse', v: 'move', k: 'stamp' };
 // One key per AI tool, so asking never means leaving the page: I spark, H a hand (reference), M a moment, R refine.
 export const AI_KEYS = { i: 'spark-now', h: 'reference-now', m: 'moment-now', r: 'refine-now' };
+export const SWATCH_COLORS = ['#123b38', '#dc2626', '#f97316', '#eab308', '#16a34a', '#2563eb', '#ffffff'];
 export const TYPE_LABELS = { character: 'Character', prop: 'Prop', environment: 'Backdrop', fx: 'Effect', other: 'Other' };
 export const typeLabel = type => TYPE_LABELS[type] || type;
 
@@ -79,6 +80,10 @@ export const S = {
   stamp: null,
   stampHover: null,
   stamping: null,
+  filling: null,
+  chainColor: false,
+  chainTail: null,
+  chainPauseTimer: null,
   editing: null,
   autoMeta: null,
   account: null,
@@ -179,6 +184,7 @@ export function busy() {
     S.placeDraft = null;
     S.moving = null;
     S.stamping = null;
+    S.filling = null;
     S.inkState = null;
   }
   return S.pointer !== null;

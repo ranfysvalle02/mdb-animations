@@ -327,3 +327,35 @@ def test_describe_names_describes_and_tags_in_one_call_and_cleans_them(client):
 
     http, _ = client
     assert http.post("/api/describe", json={"layers": LAYERED["layers"]}).json()["name"] == "Robot Face"
+
+
+def test_photo_sketch_produces_transparent_bw_pencil_layer(client):
+    import base64
+    from PIL import Image, ImageDraw
+    from backend.ingest import pencil_sketch, white_paper_to_alpha
+
+    img = Image.new("RGB", (120, 80), "white")
+    ImageDraw.Draw(img).rectangle((20, 15, 100, 65), fill=(40, 120, 220), outline=(15, 20, 30), width=4)
+    sketched = pencil_sketch(img, strength=1.1)
+    assert sketched.mode == "RGBA" and sketched.size == (120, 80)
+    assert sketched.getpixel((5, 5))[3] == 0  # white paper turns transparent
+    assert sketched.getpixel((20, 15))[3] > 50  # edges stay crisp graphite
+
+    cleaned = white_paper_to_alpha(img)
+    assert cleaned.getpixel((5, 5))[3] == 0 and cleaned.getpixel((20, 15))[3] > 150
+
+    http, _ = client
+    http.assets.put_raster.return_value = "a" * 64
+    data_url = "data:image/png;base64," + base64.b64encode(png_bytes(img)).decode("ascii")
+    res = http.post("/api/sketch/photo", json={"image": data_url, "name": "studio-pose.jpg", "mode": "filter", "strength": 1.0})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["mode"] == "filter"
+    assert body["layer"]["name"].startswith("Pencil")
+    assert body["layer"]["raster"]["id"] == "a" * 64
+    assert body["layer"]["opacity"] == pytest.approx(0.72)
+
+    http.ai.photo_sketch.return_value = Image.new("RGB", (120, 80), "white")
+    res_ai = http.post("/api/sketch/photo", json={"image": data_url, "name": "pose", "mode": "ai"})
+    assert res_ai.status_code == 200 and res_ai.json()["mode"] == "ai"
+    http.ai.photo_sketch.assert_called_once()

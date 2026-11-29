@@ -72,6 +72,7 @@ export function openSpark(seed = '') {
   $('spark-card').hidden = false;
   $('spark-now').setAttribute('aria-expanded', 'true');
   dealSpark();
+  fn.syncDrawerScrim?.();
   try { navigator.vibrate?.(8); } catch { /* ignore */ }
 }
 fn.openSpark = openSpark;
@@ -81,6 +82,7 @@ export function closeSpark() {
   $('spark-now').classList.remove('working');
   $('spark-card').hidden = true;
   $('spark-now').setAttribute('aria-expanded', 'false');
+  fn.syncDrawerScrim?.();
 }
 fn.closeSpark = closeSpark;
 
@@ -138,7 +140,29 @@ const PICK = {
 };
 let pickMode = 'refine';
 let refinePicked = null;
+const refineSelected = new Set();
 const refineKind = layer => (layer.asset ? 'asset' : 'drawing');
+
+function syncRefineCombineUI(choices) {
+  const combining = pickMode === 'refine';
+  $('refine-combine-row').hidden = !combining;
+  if (!combining) return;
+  const count = choices.filter(l => refineSelected.has(l.id)).length;
+  const multi = count >= 2;
+  const newCheck = $('refine-new-layer');
+  if (multi) {
+    newCheck.checked = true;
+    newCheck.disabled = true;
+  } else {
+    newCheck.disabled = false;
+  }
+  $('refine-all-layers').textContent = count === choices.length ? 'Just active' : `Select all (${choices.length})`;
+  $('refine-go').textContent = multi ? `Combine & refine (${count})` : newCheck.checked ? 'Refine onto new layer' : 'Refine it';
+  $('refine-note').textContent = multi
+    ? `Combines ${count} layers onto a brand-new merged layer \u2014 your originals stay untouched.`
+    : newCheck.checked ? 'Refines onto a new layer above \u2014 original stays untouched.'
+      : 'A preview: nothing changes until you keep it.';
+}
 
 function refineThumb(layer) {
   const thumb = document.createElement('canvas');
@@ -173,14 +197,19 @@ export function openRefinePick(mode = 'refine') {
   closeMoment();
   pickMode = mode;
   const text = PICK[mode];
-  $('refine-pick-title').textContent = text.title;
-  $('refine-how').placeholder = text.placeholder;
+  $('refine-pick-title').textContent = mode === 'refine' && choices.length > 1 ? 'Refine or combine layers' : text.title;
+  $('refine-how').placeholder = mode === 'refine' && choices.length > 1
+    ? 'How? e.g. \u201ccombine & harmonize lines\u201d, \u201csmoother\u201d\u2026' : text.placeholder;
   $('refine-how').required = text.required;
   $('refine-how').minLength = text.required ? 2 : 0;
   $('refine-go').textContent = text.go;
   $('refine-note').textContent = text.note;
   const first = refineTarget() || choices[0];
   refinePicked = first.id;
+  refineSelected.clear();
+  refineSelected.add(first.id);
+  $('refine-new-layer').checked = false;
+  $('refine-new-layer').disabled = false;
   const label = mode === 'reference'
     ? { drawing: ['\u270f\ufe0f', 'match this layer\u2019s style'], asset: ['\u25c6', 'match this placed asset\u2019s style'] }
     : { drawing: ['\u270f\ufe0f', 'your drawing'], asset: ['\u25c6', 'placed asset \u00b7 its copy here; the asset stays as it is'] };
@@ -188,29 +217,47 @@ export function openRefinePick(mode = 'refine') {
     const [icon, what] = label[refineKind(layer)];
     const option = el('button', 'refine-option');
     option.type = 'button';
-    option.setAttribute('role', 'radio');
+    option.dataset.layerId = String(layer.id);
+    option.setAttribute('role', mode === 'refine' ? 'checkbox' : 'radio');
     option.setAttribute('aria-checked', String(layer.id === refinePicked));
     const words = el('span');
     words.append(el('b', '', `${icon} ${layer.name}`), el('small', '', what));
     option.append(refineThumb(layer), words);
     option.addEventListener('click', () => {
-      refinePicked = layer.id;
-      for (const other of $('refine-options').children) other.setAttribute('aria-checked', String(other === option));
+      if (mode === 'refine') {
+        if (refineSelected.has(layer.id)) {
+          if (refineSelected.size > 1) refineSelected.delete(layer.id);
+        } else {
+          refineSelected.add(layer.id);
+        }
+        refinePicked = layer.id;
+        for (const opt of $('refine-options').children) {
+          opt.setAttribute('aria-checked', String(refineSelected.has(Number(opt.dataset.layerId))));
+        }
+        syncRefineCombineUI(choices);
+      } else {
+        refinePicked = layer.id;
+        for (const other of $('refine-options').children) other.setAttribute('aria-checked', String(other === option));
+      }
       $('refine-how').focus();
     });
     option.addEventListener('dblclick', () => $('refine-pick').requestSubmit());
     return option;
   }));
+  syncRefineCombineUI(choices);
   $('refine-how').value = '';
   $('refine-pick').hidden = false;
   $(text.button).setAttribute('aria-expanded', 'true');
+  fn.syncDrawerScrim?.();
   $('refine-how').focus({ preventScroll: true });
 }
 
 export function closeRefinePick() {
   $('refine-pick').hidden = true;
   for (const mode of Object.keys(PICK)) $(PICK[mode].button).setAttribute('aria-expanded', 'false');
+  fn.syncDrawerScrim?.();
 }
+fn.closeRefinePick = closeRefinePick;
 
 // ---------------------------------------------------------------- AI Moment: your drawing, somewhere
 const MOMENT_EXAMPLES = ['on a stormy pier at night', 'at a busy farmers market', 'lost in a snowy forest', 'waving from the moon'];
@@ -229,13 +276,16 @@ export function openMoment() {
   }));
   $('moment-pick').hidden = false;
   $('moment-now').setAttribute('aria-expanded', 'true');
+  fn.syncDrawerScrim?.();
   $('moment-how').focus({ preventScroll: true });
 }
 
 export function closeMoment() {
   $('moment-pick').hidden = true;
   $('moment-now').setAttribute('aria-expanded', 'false');
+  fn.syncDrawerScrim?.();
 }
+fn.closeMoment = closeMoment;
 
 // ---------------------------------------------------------------- Side-by-side Reference (never auto-traced)
 let currentRef = null;
@@ -246,7 +296,9 @@ export function closeRefCard() {
   $('reference-now').classList.remove('working', 'ready');
   $('ref-card').hidden = true;
   $('reference-now').setAttribute('aria-expanded', 'false');
+  fn.syncDrawerScrim?.();
 }
+fn.closeRefCard = closeRefCard;
 
 export async function openRefCard(prompt, layer) {
   const ask = ++refAsk;
@@ -264,6 +316,7 @@ export async function openRefCard(prompt, layer) {
   $('ref-card').hidden = false;
   $('reference-now').setAttribute('aria-expanded', 'true');
   $('reference-now').classList.add('working');
+  fn.syncDrawerScrim?.();
   try {
     const res = await postJSON('/api/sparks/reference', JSON.stringify({
       prompt, title: $('title').value.trim().slice(0, 120), target: S.layers.indexOf(layer), layers: docLayers(),
@@ -297,25 +350,59 @@ async function loadImage(src) {
   return img;
 }
 
-export async function startSpark(kind, prompt, label = prompt) {
+export async function startSpark(kind, prompt, label = prompt, combineOpts = null) {
   if (pendingCount() >= MAX_PENDING_SPARKS) {
     flashTray('Three AI requests are already running. Keep drawing; they\'ll land soon.', true);
     return;
   }
   const title = $('title').value.trim().slice(0, 120);
   const layered = kind === 'refine';
-  const target = layered ? refineTarget(false) : null;
-  if (layered && !target) {
-    flashTray('Nothing to work from yet: draw something, or select a layer with ink.', true);
-    return;
+  let target = null;
+  let requestLayers = docLayers();
+  let targetIndex = 0;
+  let sourceStrokes = null;
+  let combineMeta = null;
+
+  if (layered) {
+    if (combineOpts?.sourceLayers?.length) {
+      const selected = combineOpts.sourceLayers;
+      const mergedStrokes = selected.flatMap(l => l.strokes.filter(s => !s.erase));
+      if (!mergedStrokes.length) { flashTray('Selected layers have no strokes to refine.', true); return; }
+      const selectedSet = new Set(selected);
+      const contextLayers = S.layers.filter(l => !selectedSet.has(l)).slice(0, MAX_LAYERS - 1);
+      const combinedName = selected.length > 1
+        ? `Combined (${selected.map(l => l.name).join(' + ')})`.slice(0, 40)
+        : `${selected[0].name} refined`.slice(0, 40);
+      const virtualLayer = { name: combinedName, visible: true, opacity: 1, strokes: mergedStrokes };
+      const contextDocs = contextLayers.map(({ name, visible, opacity, strokes, asset, raster }) => ({
+        name, visible, opacity, strokes, ...(asset ? { asset } : {}), ...(raster ? { raster } : {}),
+      }));
+      requestLayers = [...contextDocs, virtualLayer];
+      targetIndex = requestLayers.length - 1;
+      sourceStrokes = mergedStrokes;
+      target = selected[selected.length - 1];
+      combineMeta = {
+        newLayer: true,
+        name: combinedName,
+        sourceIds: selected.map(l => l.id),
+      };
+    } else {
+      target = refineTarget(false);
+      if (!target) {
+        flashTray('Nothing to work from yet: draw something, or select a layer with ink.', true);
+        return;
+      }
+      targetIndex = S.layers.indexOf(target);
+      sourceStrokes = target.strokes.slice();
+    }
   }
-  const body = JSON.stringify(layered ? { prompt, title, target: S.layers.indexOf(target), layers: docLayers() }
-    : { prompt, title, layers: docLayers() });
+  const body = JSON.stringify(layered ? { prompt, title, target: targetIndex, layers: requestLayers }
+    : { prompt, title, layers: requestLayers });
   if (new Blob([body]).size > 2 * 1024 * 1024) {
     flashTray('This drawing is too big to send to AI (2 MiB limit).', true);
     return;
   }
-  const spark = { kind, prompt, label, status: 'pending', layerId: target?.id, source: target?.strokes.slice() };
+  const spark = { kind, prompt, label, status: 'pending', layerId: target?.id, source: sourceStrokes, combine: combineMeta };
   S.sparks.push(spark);
   clearTimeout(S.trayTimer);
   S.trayTimer = null;
@@ -508,7 +595,7 @@ function refinedStrokes(spark, layer) {
   spark.applied ||= applyEdits(spark.source, spark.result.edits);
   const next = [...spark.applied.strokes, ...(spark.result.add || [])];
   const changed = next.filter(stroke => !spark.source.includes(stroke));
-  const since = layer.strokes.filter(stroke => !spark.source.includes(stroke));
+  const since = !spark.combine && layer ? layer.strokes.filter(stroke => !spark.source.includes(stroke)) : [];
   return { next, changed, since };
 }
 
@@ -538,6 +625,43 @@ function editSummary(result) {
 }
 
 function acceptRefine(spark) {
+  if (spark.combine) {
+    if (S.layers.length >= MAX_LAYERS) {
+      flashTray('Canvas already has 12 layers. Delete or merge one before creating a combined layer.', true);
+      return false;
+    }
+    const { next: plan } = refinedStrokes(spark, null);
+    const next = plan.map(stroke => ({ ...stroke, seq: stroke.seq ?? nextSeq() }));
+    if (allStrokes().length + next.length > MAX_STROKES || S.pointCount + countPoints(next) > MAX_POINTS) {
+      flashTray('Combining those layers would exceed canvas point/stroke limits.', true);
+      return false;
+    }
+    pushUndo();
+    const sources = S.layers.filter(l => spark.combine.sourceIds.includes(l.id));
+    const topIdx = sources.length ? Math.max(...sources.map(l => S.layers.indexOf(l))) + 1 : S.layers.length;
+    const mergedLayer = newLayer(spark.combine.name, { strokes: next });
+    S.layers.splice(topIdx, 0, mergedLayer);
+    S.activeId = mergedLayer.id;
+    recount();
+    rebuildAll();
+    renderLayersPanel();
+    const r = spark.result, what = editSummary(r);
+    logEvent('ai', 'Combine & Refine', `"${spark.label}" into "${mergedLayer.name}": ${what} (${r.note})`);
+    message('drawing-status', `\u2726 Created merged layer \u201c${mergedLayer.name}\u201d (${what}). Original layers kept untouched.`, false, [
+      {
+        label: 'Hide originals',
+        tip: 'Hide original layers|Keep originals safely in Layers, just hidden while you work on the combined layer.',
+        run: () => {
+          pushUndo();
+          sources.forEach(l => { l.visible = false; });
+          rebuildAll();
+          message('drawing-status', `Original layers hidden; working on \u201c${mergedLayer.name}\u201d.`);
+        },
+      },
+      { label: '\u21b6 Undo', tip: 'Undo \u00b7 Cmd/Ctrl+Z', run: () => { fn.undo?.(); message('drawing-status', 'Undone.'); } },
+    ]);
+    return true;
+  }
   const layer = S.layers.find(l => l.id === spark.layerId);
   if (!layer) { flashTray('That layer is gone. Try the refinement again.', true); return false; }
   const { next: plan, since } = refinedStrokes(spark, layer);
@@ -672,11 +796,20 @@ export function renderOverlay() {
   const ready = S.peeking ? null : activeSpark();
   if (ready?.kind === 'refine') {
     const target = S.layers.find(layer => layer.id === ready.layerId);
-    const { next, changed, since } = target ? refinedStrokes(ready, target) : { next: [], changed: [], since: [] };
+    const { next, changed, since } = (ready.combine || target) ? refinedStrokes(ready, target) : { next: [], changed: [], since: [] };
     const fresh = revealed(changed, revealProgress(ready));
     octx.fillStyle = '#ffffff';
     octx.fillRect(0, 0, W, H);
-    paintStack(octx, S.layers.map(layer => (layer === target ? { ...layer, strokes: [...next.filter(stroke => !changed.includes(stroke)), ...fresh, ...since] } : layer)));
+    if (ready.combine) {
+      const hiddenSet = new Set(ready.combine.sourceIds);
+      const previewStack = [
+        ...S.layers.filter(l => !hiddenSet.has(l.id)),
+        { name: ready.combine.name, visible: true, opacity: 1, strokes: [...next.filter(s => !changed.includes(s)), ...fresh] },
+      ];
+      paintStack(octx, previewStack);
+    } else {
+      paintStack(octx, S.layers.map(layer => (layer === target ? { ...layer, strokes: [...next.filter(stroke => !changed.includes(stroke)), ...fresh, ...since] } : layer)));
+    }
     octx.save();
     octx.globalAlpha = 0.45;
     octx.shadowColor = '#a78bfa';
@@ -717,6 +850,20 @@ export function renderOverlay() {
     octx.lineWidth = 2;
     octx.setLineDash([6, 4]);
     octx.strokeRect(x, y, w, h);
+    octx.restore();
+  }
+  if (S.tool === 'pen' && S.chainColor && S.chainTail && S.chainTail.layerId === activeLayer().id && S.pointer === null) {
+    const cx = S.chainTail.x * W, cy = S.chainTail.y * H;
+    octx.save();
+    octx.strokeStyle = $('ink').value;
+    octx.lineWidth = 2.5;
+    octx.beginPath();
+    octx.arc(cx, cy, 10, 0, Math.PI * 2);
+    octx.stroke();
+    octx.fillStyle = $('ink').value;
+    octx.beginPath();
+    octx.arc(cx, cy, 4, 0, Math.PI * 2);
+    octx.fill();
     octx.restore();
   }
   octx.restore();
@@ -1070,25 +1217,82 @@ export function initAiFlows() {
     });
   }
   $('refine-cancel').addEventListener('click', closeRefinePick);
+  $('refine-close').addEventListener('click', closeRefinePick);
+  $('moment-close').addEventListener('click', closeMoment);
+  $('refine-new-layer').addEventListener('change', () => {
+    const choices = [...S.layers].reverse().filter(l => l.visible && l.strokes.some(s => !s.erase));
+    syncRefineCombineUI(choices);
+  });
+  $('refine-all-layers').addEventListener('click', () => {
+    const choices = [...S.layers].reverse().filter(l => l.visible && l.strokes.some(s => !s.erase));
+    if (!choices.length) return;
+    const allOn = choices.every(l => refineSelected.has(l.id));
+    refineSelected.clear();
+    if (allOn) refineSelected.add((refineTarget() || choices[0]).id);
+    else choices.forEach(l => refineSelected.add(l.id));
+    for (const opt of $('refine-options').children) {
+      opt.setAttribute('aria-checked', String(refineSelected.has(Number(opt.dataset.layerId))));
+    }
+    syncRefineCombineUI(choices);
+  });
   $('refine-pick').addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRefinePick(); } });
   $('refine-pick').addEventListener('submit', event => {
     event.preventDefault();
     const how = $('refine-how').value.trim().replace(/\s+/g, ' ').slice(0, 120);
     if (pickMode === 'reference' && how.length < 2) { $('refine-how').focus(); return; }
     closeRefinePick();
-    const pickedAt = S.layers.findIndex(item => item.id === refinePicked);
-    const layer = [S.layers[pickedAt]].find(item => item && item.visible && (pickMode === 'reference' ? inked(item) : item.strokes.some(stroke => !stroke.erase)));
-    if (!layer) { flashTray('That layer is gone or empty. Try again.', true); return; }
-    S.activeId = layer.id;
-    renderLayersPanel();
     if (pickMode === 'reference') {
+      const pickedAt = S.layers.findIndex(item => item.id === refinePicked);
+      const layer = [S.layers[pickedAt]].find(item => item && item.visible && inked(item));
+      if (!layer) { flashTray('That layer is gone or empty. Try again.', true); return; }
+      S.activeId = layer.id;
+      renderLayersPanel();
       openRefCard(how, layer);
       return;
     }
+    const selectedLayers = S.layers.filter(item => item.visible && refineSelected.has(item.id) && item.strokes.some(s => !s.erase));
+    if (!selectedLayers.length) { flashTray('Those layers are gone or empty. Try again.', true); return; }
+    const makeNewLayer = selectedLayers.length > 1 || $('refine-new-layer').checked;
+    if (makeNewLayer) {
+      const names = selectedLayers.map(l => l.name).join(' + ');
+      const combinePrompt = selectedLayers.length > 1
+        ? `Combine and harmonize these layers (${names}) into one cohesive drawing: ${how.length >= 3 ? how : 'align shapes, smooth rough lines, close gaps, keep every intentional detail'}`
+        : (how.length >= 3 ? `${how}. Keep everything else exactly as drawn: details, pose, proportions, style, colors.` : QUICK_REFINE);
+      flashTray(`\u2726 Combining ${selectedLayers.length > 1 ? `${selectedLayers.length} layers` : `\u201c${selectedLayers[0].name}\u201d`} onto a new layer\u2026 keep drawing.`);
+      startSpark('refine', combinePrompt, how.length >= 3 ? how : (selectedLayers.length > 1 ? `combine ${selectedLayers.length} layers` : 'clean up the lines'), { sourceLayers: selectedLayers, newLayer: true });
+      return;
+    }
+    const layer = selectedLayers[0];
+    S.activeId = layer.id;
+    renderLayersPanel();
     flashTray(`\u2726 Refining ${refinedLabel(layer)}${how ? `: \u201c${how}\u201d` : ''}\u2026 keep drawing.`);
     startSpark('refine', how.length >= 3 ? `${how}. Keep everything else exactly as drawn: details, pose, proportions, style, colors.` : QUICK_REFINE,
       how.length >= 3 ? how : 'clean up the lines');
   });
+
+  // Swipe-down to dismiss mobile bottom sheets
+  for (const [id, closeFn] of [['spark-card', closeSpark], ['ref-card', closeRefCard], ['refine-pick', closeRefinePick], ['moment-pick', closeMoment]]) {
+    let sheetSwipe = null;
+    $(id).addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse' || window.innerWidth >= 1024) return;
+      if (event.target.closest('input, button, select, textarea')) return;
+      sheetSwipe = { y: event.clientY, dy: 0 };
+    });
+    $(id).addEventListener('pointermove', event => {
+      if (!sheetSwipe) return;
+      sheetSwipe.dy = Math.max(0, event.clientY - sheetSwipe.y);
+      if (sheetSwipe.dy > 8) $(id).style.transform = `translateY(${sheetSwipe.dy}px)`;
+    });
+    const endSwipe = () => {
+      if (!sheetSwipe) return;
+      const close = sheetSwipe.dy > 85;
+      $(id).style.transform = '';
+      if (close) closeFn();
+      sheetSwipe = null;
+    };
+    $(id).addEventListener('pointerup', endSwipe);
+    $(id).addEventListener('pointercancel', endSwipe);
+  }
 
   $('moment-now').addEventListener('click', () => { $('moment-now').blur(); $('moment-pick').hidden ? openMoment() : closeMoment(); });
   $('moment-cancel').addEventListener('click', closeMoment);

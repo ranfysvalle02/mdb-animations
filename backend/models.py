@@ -358,6 +358,15 @@ class BulkOrganizeRequest(BaseModel):
         return self
 
 
+class PhotoSketchRequest(BaseModel):
+    """Turn an uploaded picture into a monochrome pencil-sketch raster layer (local filter or AI)."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    image: str = Field(min_length=24, max_length=MAX_QUERY_IMAGE, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
+    name: str = Field(default="Photo sketch", max_length=60)
+    mode: Literal["filter", "ai"] = "filter"
+    strength: float = Field(default=1.0, ge=0.4, le=2.0, allow_inf_nan=False)
+
+
 class CatalogImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     slugs: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")]] = Field(default_factory=list, max_length=30)

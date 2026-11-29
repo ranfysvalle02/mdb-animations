@@ -462,6 +462,18 @@ class Sparks:
         return {"note": f"Reference: {request.prompt}", "image": data_url(picture),
                 "ink": {"color": inks[0][0], "width": inks[0][1]}}
 
+    def photo_sketch(self, picture: PILImage.Image) -> PILImage.Image:
+        """Transform an uploaded image into a monochrome black-and-white graphite pencil sketch on white paper."""
+        pic = picture.copy()
+        pic.thumbnail((1024, 1024), PILImage.LANCZOS)
+        result = self._picture([
+            types.Part.from_bytes(data=png_bytes(pic), mime_type="image/png"),
+            "Convert this image into a clean, expressive black-and-white graphite pencil sketch on pure white paper. "
+            "Preserve the exact composition, pose, proportions, and key details. Draw crisp dark charcoal/pencil line "
+            "contours with light sketchy shading on an unmarked pure white background. Zero color, zero borders, zero text.",
+        ])
+        return result.resize(pic.size, PILImage.LANCZOS)
+
     def moment(self, request: MomentRequest) -> dict:
         """AI Moment: the drawing, untouched, inside an AI backdrop or situation. The artist's own pixels are pasted back
         over the result (so their lines stay authoritative), and the backdrop alone comes back for tracing into a layer."""

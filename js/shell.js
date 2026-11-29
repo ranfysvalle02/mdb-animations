@@ -344,7 +344,19 @@ export function initShell() {
       duplicateLayer();
     } else if (!mod && !event.altKey && /^[1-7]$/.test(event.key)) {
       event.preventDefault();
-      document.querySelectorAll('.ink-dot')[Number(event.key) - 1]?.click();
+      const dot = document.querySelectorAll('.ink-dot')[Number(event.key) - 1];
+      if (dot && S.active && S.tool === 'pen') fn.splitActiveStroke?.(dot.dataset.color);
+      else dot?.click();
+    } else if (!mod && !event.altKey && key === 'c') {
+      event.preventDefault();
+      if (S.active && S.tool === 'pen') {
+        const dots = [...document.querySelectorAll('.ink-dot')];
+        const idx = dots.findIndex(d => d.dataset.color.toLowerCase() === $('ink').value.toLowerCase());
+        const next = dots[(idx + 1) % Math.max(1, dots.length - 1)]?.dataset.color || '#dc2626';
+        fn.splitActiveStroke?.(next);
+      } else {
+        fn.setChainColor?.(!S.chainColor);
+      }
     } else if (event.key === '?') {
       event.preventDefault();
       $('help').showModal();
@@ -369,6 +381,11 @@ export function initShell() {
     } else if (event.key === 'Escape') {
       if (document.body.classList.contains('focus-mode') && !activeSpark() && S.tool !== 'place') setFocus(false);
       else if ($('layers-panel').classList.contains('open')) setLayersOpen(false);
+      else if (!$('kit').hidden) fn.closeKit?.();
+      else if (!$('refine-pick').hidden) closeRefinePick();
+      else if (!$('moment-pick').hidden) fn.closeMoment?.();
+      else if (!$('ref-card').hidden) fn.closeRefCard?.();
+      else if (!$('spark-card').hidden) fn.closeSpark?.();
       else if (S.tool === 'place') { setTool(S.drawTool); flashTray('Placement cancelled.'); }
       else if (activeSpark()) dismissSpark();
     }

@@ -32,11 +32,11 @@ from backend.auth import DEMO_OWNER, SESSION_COOKIE, AuthError, AuthUnavailable,
 from backend.export import FORMATS, export
 from backend import ingest
 from backend.assets import asset_summary, name_from_file, pixel_signature
-from backend.library import RASTERS, Library, LibraryError, ink_crop
+from backend.library import CANVAS_HEIGHT, CANVAS_WIDTH, RASTERS, Library, LibraryError, ink_crop
 from backend.models import (
     ASSET_TYPES, MAX_LAYERS, RASTER_ID, Asset, AssetMetadataUpdate, AssetSearch, BulkDeleteRequest, BulkOrganizeRequest,
     CatalogImportRequest, HistoryEvent, IdeaRequest, ImportSource, Layer, LayersRequest, MomentRequest,
-    ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
+    PhotoSketchRequest, ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
 )
 from backend.prebaked import PREBAKED, PREBAKED_BY_SLUG, prebaked_png, prebaked_summary
 
@@ -484,6 +484,40 @@ async def spark_refine(request: Request) -> dict:
     """One layer refined by editing the artist's strokes (kept verbatim) plus a few AI strokes. A preview."""
     refine = await read_json(request, RefineRequest)
     return await run_in_threadpool(request.app.state.ai.refine, refine)
+
+
+@app.post("/api/sketch/photo")
+async def photo_sketch_layer(request: Request) -> dict:
+    """Convert an uploaded picture into a monochrome B&W pencil-sketch raster layer (filter or AI)."""
+    body = await read_json(request, PhotoSketchRequest, MAX_SEARCH_BODY)
+    picture = query_picture(body.image)
+    if body.mode == "ai":
+        user = getattr(request.state, "user", None)
+        if user and AI_BUDGET.exhausted(request.state.owner):
+            wait = AI_BUDGET.meter.retry_after(request.state.owner)
+            raise HTTPException(429, f"AI draft limit reached for this hour. Try again in {wait_text(wait)}, or use the instant Pencil filter.")
+        sketch_rgb = await run_in_threadpool(request.app.state.ai.photo_sketch, picture)
+        sketch_rgba = await run_in_threadpool(ingest.white_paper_to_alpha, sketch_rgb, body.strength)
+        if user:
+            AI_BUDGET.meter.record(request.state.owner)
+    else:
+        sketch_rgba = await run_in_threadpool(ingest.pencil_sketch, picture, body.strength)
+    mine = assets(request)
+    raster_id = await run_in_threadpool(mine.put_raster, sketch_rgba)
+    fit = min(CANVAS_WIDTH / sketch_rgba.width, CANVAS_HEIGHT / sketch_rgba.height)
+    w, h = sketch_rgba.width * fit / CANVAS_WIDTH, sketch_rgba.height * fit / CANVAS_HEIGHT
+    x, y = (1.0 - w) / 2, (1.0 - h) / 2
+    title = (" ".join(body.name.split()) or "Photo sketch")[:31]
+    return {
+        "mode": body.mode,
+        "layer": {
+            "name": f"Pencil \u00b7 {title}"[:40],
+            "visible": True,
+            "opacity": 0.72,
+            "strokes": [],
+            "raster": {"id": raster_id, "x": round(x, 5), "y": round(y, 5), "w": round(w, 5), "h": round(h, 5)},
+        },
+    }
 
 
 @app.get("/api/sparks/{spark_id}/image")

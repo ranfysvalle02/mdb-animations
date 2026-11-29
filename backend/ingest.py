@@ -15,7 +15,8 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from xml.etree import ElementTree
 
-from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
+from PIL import Image as PILImage, ImageFilter, ImageOps, UnidentifiedImageError
+import numpy as np
 
 MAX_FILE = 80 * 1024 * 1024
 MAX_DOC_PIXELS = 150_000_000
@@ -184,3 +185,39 @@ def read(filename: str, data: bytes) -> Parsed:
     for layer in parsed.layers:
         layer.name = " ".join(layer.name.split())[:40] or "Layer"
     return parsed
+
+
+def white_paper_to_alpha(picture: PILImage.Image, strength: float = 1.0) -> PILImage.Image:
+    """Convert a monochrome drawing on white paper into crisp graphite ink on transparent alpha."""
+    gray = np.asarray(picture.convert("L"), dtype=np.float32)
+    darkness = np.clip((246.0 - gray) / 246.0, 0.0, 1.0)
+    darkness = np.where(darkness < 0.04, 0.0, np.power(darkness, 1.0 / max(0.4, strength)))
+    alpha = np.clip(darkness * 255.0, 0.0, 255.0).astype(np.uint8)
+    rgba = np.zeros((gray.shape[0], gray.shape[1], 4), dtype=np.uint8)
+    rgba[..., 0] = 24
+    rgba[..., 1] = 34
+    rgba[..., 2] = 30
+    rgba[..., 3] = alpha
+    return PILImage.fromarray(rgba, mode="RGBA")
+
+
+def pencil_sketch(picture: PILImage.Image, strength: float = 1.0) -> PILImage.Image:
+    """Dodge-blend grayscale pencil sketch filter producing dark graphite strokes on transparent alpha."""
+    rgb = picture.convert("RGBA")
+    paper = PILImage.new("RGBA", rgb.size, "white")
+    paper.alpha_composite(rgb)
+    gray_img = paper.convert("L")
+    radius = max(5, round(min(gray_img.size) * 0.022))
+    inv_blur = ImageOps.invert(gray_img).filter(ImageFilter.GaussianBlur(radius=radius))
+    gray = np.asarray(gray_img, dtype=np.float32)
+    blur = np.asarray(inv_blur, dtype=np.float32)
+    dodge = np.clip(gray * 255.0 / np.maximum(1.0, 255.0 - blur), 0.0, 255.0)
+    darkness = np.clip((250.0 - dodge) / 250.0, 0.0, 1.0)
+    darkness = np.where(darkness < 0.045, 0.0, np.clip(np.power(darkness, 0.72 / max(0.4, strength)) * (1.15 * strength), 0.0, 1.0))
+    alpha = np.clip(darkness * 255.0, 0.0, 255.0).astype(np.uint8)
+    rgba = np.zeros((gray.shape[0], gray.shape[1], 4), dtype=np.uint8)
+    rgba[..., 0] = 24
+    rgba[..., 1] = 34
+    rgba[..., 2] = 30
+    rgba[..., 3] = alpha
+    return PILImage.fromarray(rgba, mode="RGBA")

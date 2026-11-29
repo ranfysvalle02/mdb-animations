@@ -81,7 +81,7 @@ export function rasterImage(id) {
       S.layers.filter(layer => layer.raster?.id === id).forEach(renderLayer);
       scheduleComposite();
     };
-    entry.img.src = `/api/rasters/${id}`;
+    entry.img.src = id.startsWith('data:') ? id : `/api/rasters/${id}`;
     rasterImages.set(id, entry);
   }
   return entry.ready ? entry.img : null;

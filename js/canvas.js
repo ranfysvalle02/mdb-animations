@@ -1,7 +1,7 @@
 import {
-  $, S, W, H, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_HISTORY, SHAPES,
-  canvas, el, plural, message, countPoints, allStrokes, activeLayer, recount,
-  logEvent, busy, newLayer, nextSeq, resyncSeq, api, fn,
+  $, S, W, H, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_HISTORY, SHAPES, SWATCH_COLORS,
+  canvas, el, plural, clampTo, message, buzz, countPoints, allStrokes, activeLayer, recount,
+  logEvent, busy, newLayer, nextSeq, resyncSeq, api, postJSON, fn,
 } from './core.js';
 import {
   inked, hasInk, pointBounds, copyStack, layerCanvas, paintPoint, withMode,
@@ -223,9 +223,20 @@ function appendPoint(event) {
   S.inkState.from = to;
   S.inkState.ctrl = point;
   scheduleComposite();
+  if (S.chainColor && S.tool === 'pen') {
+    clearTimeout(S.chainPauseTimer);
+    S.chainPauseTimer = setTimeout(() => {
+      if (S.active && S.chainColor && S.tool === 'pen') {
+        const next = nextSwatchColor();
+        if (splitActiveStroke(next)) { buzz(); fn.flashTray?.('Switched color mid-line!'); }
+      }
+    }, 520);
+  }
 }
 
 function endInk() {
+  clearTimeout(S.chainPauseTimer);
+  S.chainPauseTimer = null;
   if (!S.inkState || !S.active) { S.inkState = null; return; }
   if (S.inkState.ctrl) {
     curveTo(
@@ -608,12 +619,15 @@ function openKit() {
   void $('kit').offsetWidth;
   $('kit').classList.add('dealt');
   document.querySelector('.stamp-tool').setAttribute('aria-expanded', 'true');
+  syncDrawerScrim();
 }
 
 export function closeKit() {
   $('kit').hidden = true;
   document.querySelector('.stamp-tool').setAttribute('aria-expanded', 'false');
+  syncDrawerScrim();
 }
+fn.closeKit = closeKit;
 
 function toggleKit() { $('kit').hidden ? openKit() : closeKit(); }
 
@@ -629,12 +643,67 @@ export function setTool(next) {
   canvas.classList.toggle('eraser-mode', S.tool === 'eraser');
   canvas.classList.toggle('move-mode', S.tool === 'move');
   canvas.classList.toggle('stamp-mode', S.tool === 'stamp');
+  canvas.classList.toggle('fill-mode', S.tool === 'fill');
   canvas.classList.toggle('ink-mode', S.tool === 'pen' || S.tool === 'eraser');
   if (S.tool !== 'pen' && S.tool !== 'eraser') { $('brush-cursor').hidden = true; $('canvas-frame').classList.remove('brushing'); }
   if (S.tool !== 'stamp' && S.stampHover) { S.stampHover = null; fn.renderOverlay?.(); }
   updateHud();
   if (wasPlacing && next !== 'place') fn.renderTray?.();
 }
+
+export function nextSwatchColor(current = $('ink').value) {
+  const palette = SWATCH_COLORS.filter(c => c !== '#ffffff');
+  const idx = palette.findIndex(c => c.toLowerCase() === current.toLowerCase());
+  return palette[(idx + 1) % palette.length];
+}
+
+export function setChainColor(on) {
+  S.chainColor = !!on;
+  $('chain-ink').setAttribute('aria-pressed', String(S.chainColor));
+  if (!S.chainColor) {
+    clearTimeout(S.chainPauseTimer);
+    S.chainPauseTimer = null;
+    S.chainTail = null;
+    fn.renderOverlay?.();
+  } else {
+    if (S.tool !== 'pen') setTool('pen');
+    fn.flashTray?.('Chain color on: stop or pause briefly to switch colors and continue seamlessly from the tip.');
+  }
+}
+fn.setChainColor = setChainColor;
+
+export function splitActiveStroke(nextColor) {
+  if (!S.active || !S.activeStrokeLayer || S.tool !== 'pen') return false;
+  const pts = S.active.points;
+  if (!pts.length) { setInk(nextColor); return true; }
+  if (allStrokes().length >= MAX_STROKES) return false;
+  const join = { ...pts[pts.length - 1] };
+  S.active.ms = Math.min(3_600_000, Math.round(performance.now() - S.activeStart));
+  setInk(nextColor);
+  S.active = {
+    color: nextColor,
+    width: Number($('width').value),
+    points: [{ ...join }],
+    erase: false,
+    fill: null,
+    seq: nextSeq(),
+  };
+  S.activeStart = performance.now();
+  S.activeStrokeLayer.strokes.push(S.active);
+  S.inkState = {
+    pen: S.inkState?.pen ?? false,
+    stab: join,
+    base: join.pressure,
+    from: join,
+    ctrl: null,
+    n: 1,
+  };
+  const c = layerCanvas(S.activeStrokeLayer.id).getContext('2d');
+  withMode(c, S.active, () => paintPoint(c, S.active, join, null));
+  scheduleComposite();
+  return true;
+}
+fn.splitActiveStroke = splitActiveStroke;
 
 export const setWidth = value => {
   $('width').value = String(Math.max(1, Math.min(40, value)));
@@ -690,9 +759,20 @@ export function setInk(color) {
   if (S.tool === 'stamp' && S.stampHover) fn.renderOverlay?.();
 }
 
+export function syncDrawerScrim() {
+  const mobile = matchMedia('(max-width: 1023px)').matches;
+  const open = mobile && (
+    $('layers-panel').classList.contains('open')
+    || ['kit', 'spark-card', 'ref-card', 'refine-pick', 'moment-pick'].some(id => !$(id).hidden)
+  );
+  $('drawer-scrim').hidden = !open;
+}
+fn.syncDrawerScrim = syncDrawerScrim;
+
 export function setLayersOpen(open) {
   $('layers-panel').classList.toggle('open', open);
   $('layers-toggle').setAttribute('aria-expanded', String(open));
+  syncDrawerScrim();
 }
 
 // ---------------------------------------------------------------- placing assets & direct manipulation
@@ -1052,6 +1132,185 @@ export async function restoreDraft() {
 }
 fn.restoreDraft = restoreDraft;
 
+// ---------------------------------------------------------------- Fill shapes & recolor stroke sections
+function hitStrokePoint(layer, point, radiusPx = 14) {
+  const px = point.x * W, py = point.y * H;
+  let best = null;
+  for (let si = layer.strokes.length - 1; si >= 0; si--) {
+    const stroke = layer.strokes[si];
+    if (stroke.erase || !stroke.points.length) continue;
+    const hitR = Math.max(radiusPx, stroke.width * 0.75 + 8);
+    for (let pi = 0; pi < stroke.points.length; pi++) {
+      const p = stroke.points[pi];
+      const d = Math.hypot(p.x * W - px, p.y * H - py);
+      if (d <= hitR && (!best || d < best.d)) best = { stroke, idx: pi, d };
+    }
+  }
+  return best;
+}
+
+function isClosedStroke(stroke) {
+  const pts = stroke.points;
+  if (pts.length < 4) return false;
+  if (stroke.fill) return true;
+  const a = pts[0], b = pts[pts.length - 1];
+  return Math.hypot((a.x - b.x) * W, (a.y - b.y) * H) <= Math.max(24, stroke.width * 2);
+}
+
+function pointInPoly(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+    const hit = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function applyFillSession(session) {
+  const { layer, color, touched, moved, before } = session;
+  if (!touched.size) return false;
+  pushUndo(before);
+  if (!moved && touched.size === 1) {
+    const [stroke] = touched.keys();
+    stroke.color = color;
+    logEvent('artist', 'Recolored', layer.name);
+    fn.flashTray?.('Line recolored. Drag across part of a line to tint just one section.');
+  } else {
+    const nextStrokes = [];
+    let sections = 0;
+    for (const stroke of layer.strokes) {
+      const range = touched.get(stroke);
+      if (!range || stroke.erase || stroke.points.length < 2) { nextStrokes.push(stroke); continue; }
+      const lo = Math.max(0, Math.min(range.min, range.max));
+      const hi = Math.min(stroke.points.length - 1, Math.max(range.min, range.max));
+      if (lo === 0 && hi === stroke.points.length - 1) {
+        nextStrokes.push({ ...stroke, color });
+        sections++;
+        continue;
+      }
+      if (lo > 0) nextStrokes.push({ ...stroke, points: stroke.points.slice(0, lo + 1) });
+      nextStrokes.push({ ...stroke, color, seq: nextSeq(), points: stroke.points.slice(lo, hi + 1) });
+      if (hi < stroke.points.length - 1) nextStrokes.push({ ...stroke, seq: nextSeq(), points: stroke.points.slice(hi) });
+      sections++;
+    }
+    if (nextStrokes.length <= MAX_STROKES) layer.strokes = nextStrokes;
+    logEvent('artist', 'Tinted section', `${plural(sections, 'line')} on ${layer.name}`);
+    fn.flashTray?.('Section recolored!');
+  }
+  recount();
+  renderLayer(layer);
+  composite();
+  renderLayersPanel();
+  return true;
+}
+
+// ---------------------------------------------------------------- Photo to B&W Pencil Sketch layer
+let psImage = null;
+let psName = 'Photo sketch';
+let psMode = 'filter';
+
+function clientPencilCanvas(img, strength = 1.0) {
+  const maxSide = 960;
+  const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const w = Math.max(24, Math.round(img.width * k));
+  const h = Math.max(24, Math.round(img.height * k));
+
+  const src = document.createElement('canvas');
+  src.width = w; src.height = h;
+  const sg = src.getContext('2d');
+  sg.fillStyle = '#ffffff';
+  sg.fillRect(0, 0, w, h);
+  sg.drawImage(img, 0, 0, w, h);
+  const srcData = sg.getImageData(0, 0, w, h).data;
+
+  const grayCanvas = document.createElement('canvas');
+  grayCanvas.width = w; grayCanvas.height = h;
+  const gg = grayCanvas.getContext('2d');
+  const gImg = gg.createImageData(w, h);
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const l = 0.299 * srcData[i * 4] + 0.587 * srcData[i * 4 + 1] + 0.114 * srcData[i * 4 + 2];
+    gray[i] = l;
+    const inv = 255 - l;
+    gImg.data[i * 4] = gImg.data[i * 4 + 1] = gImg.data[i * 4 + 2] = inv;
+    gImg.data[i * 4 + 3] = 255;
+  }
+  gg.putImageData(gImg, 0, 0);
+
+  const blurCanvas = document.createElement('canvas');
+  blurCanvas.width = w; blurCanvas.height = h;
+  const bg = blurCanvas.getContext('2d');
+  const radius = Math.max(5, Math.round(Math.min(w, h) * 0.022));
+  bg.filter = `blur(${radius}px)`;
+  bg.drawImage(grayCanvas, 0, 0);
+  const blurData = bg.getImageData(0, 0, w, h).data;
+
+  const out = document.createElement('canvas');
+  out.width = w; out.height = h;
+  const og = out.getContext('2d');
+  const oImg = og.createImageData(w, h);
+  const exp = 0.72 / Math.max(0.4, strength);
+  const boost = 1.15 * strength;
+  for (let i = 0; i < w * h; i++) {
+    const dodge = Math.min(255, (gray[i] * 255) / Math.max(1, 255 - blurData[i * 4]));
+    let d = Math.max(0, Math.min(1, (250 - dodge) / 250));
+    d = d < 0.045 ? 0 : Math.min(1, Math.pow(d, exp) * boost);
+    oImg.data[i * 4] = 24;
+    oImg.data[i * 4 + 1] = 34;
+    oImg.data[i * 4 + 2] = 30;
+    oImg.data[i * 4 + 3] = Math.round(d * 255);
+  }
+  og.putImageData(oImg, 0, 0);
+  return out;
+}
+
+function renderPhotoSketchPreview() {
+  if (!psImage) return;
+  const strength = Number($('ps-strength').value);
+  $('ps-strength-val').value = strength.toFixed(1);
+  const rendered = clientPencilCanvas(psImage, strength);
+  const preview = $('ps-preview');
+  preview.width = rendered.width;
+  preview.height = rendered.height;
+  preview.getContext('2d').drawImage(rendered, 0, 0);
+}
+
+function photoDataUrl(img) {
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k));
+  c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88);
+}
+
+function openPhotoSketchFile(file) {
+  if (!file) return;
+  psName = file.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 32) || 'Photo sketch';
+  psMode = 'filter';
+  $('ps-filter-btn').setAttribute('aria-pressed', 'true');
+  $('ps-ai-btn').setAttribute('aria-pressed', 'false');
+  $('ps-strength').value = '1.0';
+  message('ps-status', 'Live B&W graphite preview. Adjust weight or switch to AI pencil sketch.');
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    psImage = img;
+    renderPhotoSketchPreview();
+    if (!$('photo-sketch-sheet').open) $('photo-sketch-sheet').showModal();
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    message('drawing-status', 'Could not read that picture. Try a PNG, JPEG, or WebP.', true);
+  };
+  img.src = url;
+}
+
 // ---------------------------------------------------------------- bind canvas UI events
 export function initCanvas() {
   $('layer-add').addEventListener('click', () => {
@@ -1138,6 +1397,30 @@ export function initCanvas() {
       placeStamp(point, false);
       return;
     }
+    if (S.tool === 'fill') {
+      const layer = activeLayer();
+      if (!canDrawOn(layer)) return;
+      const color = $('ink').value;
+      const hit = hitStrokePoint(layer, point, 12);
+      if (hit) {
+        S.pointer = event.pointerId;
+        canvas.setPointerCapture(S.pointer);
+        S.filling = { mode: 'stroke', layer, color, touched: new Map([[hit.stroke, { min: hit.idx, max: hit.idx }]]), before: snapshot(), moved: false, start: point };
+        return;
+      }
+      const closed = [...layer.strokes].reverse().find(s => !s.erase && isClosedStroke(s) && pointInPoly(s.points, point.x, point.y));
+      if (closed) {
+        pushUndo();
+        closed.fill = closed.fill === color ? null : color;
+        renderLayer(layer);
+        composite();
+        renderLayersPanel();
+        logEvent('artist', closed.fill ? 'Filled shape' : 'Cleared fill', layer.name);
+      } else {
+        fn.flashTray?.('Tap inside a closed shape to fill it, or tap/drag along a line to color it.');
+      }
+      return;
+    }
     const layer = S.tool === 'eraser' ? activeLayer() : inkTarget();
     if (!canDrawOn(layer)) return;
     S.pointer = event.pointerId;
@@ -1149,6 +1432,8 @@ export function initCanvas() {
     }
     pushUndo();
     S.handStrokes++;
+    const snapTail = S.tool === 'pen' && S.chainColor && S.chainTail && S.chainTail.layerId === layer.id
+      && Math.hypot((point.x - S.chainTail.x) * W, (point.y - S.chainTail.y) * H) <= 28;
     S.active = {
       color: S.tool === 'eraser' ? '#000000' : $('ink').value,
       width: Number($('width').value), points: [], erase: S.tool === 'eraser', fill: null, seq: nextSeq(),
@@ -1157,6 +1442,11 @@ export function initCanvas() {
     S.activeStrokeLayer = layer;
     layer.strokes.push(S.active);
     S.inkState = null;
+    if (snapTail) {
+      const join = { x: S.chainTail.x, y: S.chainTail.y, pressure: S.chainTail.pressure };
+      S.inkState = { pen: event.pointerType === 'pen', stab: join, base: join.pressure, from: join, ctrl: null, n: 1 };
+      pushInk(join);
+    }
     appendPoint(event);
   });
 
@@ -1206,6 +1496,15 @@ export function initCanvas() {
         S.stamping.last = point;
         placeStamp(point, true);
       }
+    } else if (S.filling) {
+      const point = normPoint(event);
+      if (Math.hypot((point.x - S.filling.start.x) * W, (point.y - S.filling.start.y) * H) >= 5) S.filling.moved = true;
+      const hit = hitStrokePoint(S.filling.layer, point, 16);
+      if (hit) {
+        const entry = S.filling.touched.get(hit.stroke);
+        if (entry) { entry.min = Math.min(entry.min, hit.idx); entry.max = Math.max(entry.max, hit.idx); }
+        else S.filling.touched.set(hit.stroke, { min: hit.idx, max: hit.idx });
+      }
     } else if (S.active) {
       const samples = event.getCoalescedEvents?.();
       for (const sample of samples?.length ? samples : [event]) appendPoint(sample);
@@ -1240,12 +1539,26 @@ export function initCanvas() {
       S.stamping = null;
       if (count) logEvent('artist', 'Stamped', `${count} \u00d7 ${S.stamp.name}`);
       renderLayersPanel();
+    } else if (S.filling) {
+      const session = S.filling;
+      S.filling = null;
+      applyFillSession(session);
     } else if (S.active) {
       endInk();
       S.active.ms = Math.min(3_600_000, Math.round(performance.now() - S.activeStart));
+      const finishedLayer = S.activeStrokeLayer;
+      const pts = S.active.points;
+      if (S.tool === 'pen' && S.chainColor && pts.length) {
+        const tail = pts[pts.length - 1];
+        S.chainTail = { x: tail.x, y: tail.y, pressure: tail.pressure ?? 0.6, layerId: finishedLayer.id };
+        setInk(nextSwatchColor());
+      } else {
+        S.chainTail = null;
+      }
       S.active = null;
       S.activeStrokeLayer = null;
       renderLayersPanel();
+      fn.renderOverlay?.();
     }
   }
   canvas.addEventListener('pointerup', finish);
@@ -1270,6 +1583,7 @@ export function initCanvas() {
     S.activeStrokeLayer = null;
     S.inkState = null;
     S.stamping = null;
+    S.filling = null;
     S.moving = null;
     S.shapeDraft = null;
     S.placeDraft = null;
@@ -1379,14 +1693,152 @@ export function initCanvas() {
 
   document.addEventListener('fullscreenchange', () => requestAnimationFrame(fitFocus));
   $('focus-toggle').addEventListener('click', () => setFocus(!document.body.classList.contains('focus-mode')));
-  addEventListener('resize', () => requestAnimationFrame(fitFocus));
+  addEventListener('resize', () => { requestAnimationFrame(fitFocus); syncDrawerScrim(); });
 
   document.querySelectorAll('#swatches .ink-dot').forEach(dot => dot.addEventListener('click', () => {
     setInk(dot.dataset.color);
-    if (S.tool !== 'pen' && S.tool !== 'stamp' && !SHAPES.has(S.tool)) setTool('pen');
+    if (S.tool !== 'pen' && S.tool !== 'stamp' && S.tool !== 'fill' && !SHAPES.has(S.tool)) setTool('pen');
   }));
   $('ink').addEventListener('input', () => setInk($('ink').value));
+  $('chain-ink').addEventListener('click', () => setChainColor(!S.chainColor));
   $('layers-toggle').addEventListener('click', () => setLayersOpen(!$('layers-panel').classList.contains('open')));
+  $('layers-close').addEventListener('click', () => setLayersOpen(false));
+  $('drawer-scrim').addEventListener('click', () => {
+    setLayersOpen(false);
+    closeKit();
+    fn.closeSpark?.();
+    fn.closeRefCard?.();
+    fn.closeRefinePick?.();
+    fn.closeMoment?.();
+  });
+
+  // Touch swipe-right on mobile Layers drawer
+  let layerSwipe = null;
+  $('layers-panel').addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' || window.innerWidth >= 1024) return;
+    layerSwipe = { x: event.clientX, y: event.clientY, dx: 0, locked: false };
+  });
+  $('layers-panel').addEventListener('pointermove', event => {
+    if (!layerSwipe) return;
+    const dx = event.clientX - layerSwipe.x, dy = event.clientY - layerSwipe.y;
+    if (!layerSwipe.locked && Math.abs(dy) > Math.abs(dx)) { layerSwipe = null; return; }
+    if (Math.abs(dx) > 8) layerSwipe.locked = true;
+    layerSwipe.dx = Math.max(0, dx);
+    if (layerSwipe.locked) $('layers-panel').style.transform = `translateX(${layerSwipe.dx}px)`;
+  });
+  const endLayerSwipe = () => {
+    if (!layerSwipe) return;
+    const close = layerSwipe.dx > 80;
+    $('layers-panel').style.transition = 'transform .22s ease';
+    $('layers-panel').style.transform = close ? 'translateX(105%)' : '';
+    setTimeout(() => {
+      $('layers-panel').style.transition = '';
+      $('layers-panel').style.transform = '';
+      if (close) setLayersOpen(false);
+    }, 220);
+    layerSwipe = null;
+  };
+  $('layers-panel').addEventListener('pointerup', endLayerSwipe);
+  $('layers-panel').addEventListener('pointercancel', endLayerSwipe);
+
+  // Touch swipe-down on mobile floating bottom sheets
+  for (const [sheetId, closeFn] of [['kit', closeKit]]) {
+    let sheetSwipe = null;
+    $(sheetId).addEventListener('pointerdown', event => {
+      if (event.pointerType === 'mouse' || window.innerWidth >= 1024) return;
+      if (event.target.closest('input, button, select, textarea')) return;
+      sheetSwipe = { y: event.clientY, dy: 0 };
+    });
+    $(sheetId).addEventListener('pointermove', event => {
+      if (!sheetSwipe) return;
+      sheetSwipe.dy = Math.max(0, event.clientY - sheetSwipe.y);
+      if (sheetSwipe.dy > 8) $(sheetId).style.transform = `translateY(${sheetSwipe.dy}px)`;
+    });
+    const endSheetSwipe = () => {
+      if (!sheetSwipe) return;
+      const close = sheetSwipe.dy > 85;
+      $(sheetId).style.transform = '';
+      if (close) closeFn();
+      sheetSwipe = null;
+    };
+    $(sheetId).addEventListener('pointerup', endSheetSwipe);
+    $(sheetId).addEventListener('pointercancel', endSheetSwipe);
+  }
+
+  // Photo to B&W Pencil Sketch layer sheet
+  $('photo-sketch-open').addEventListener('click', () => $('sketch-photo-file').click());
+  $('sketch-photo-file').addEventListener('change', () => {
+    const file = $('sketch-photo-file').files[0];
+    $('sketch-photo-file').value = '';
+    if (file) openPhotoSketchFile(file);
+  });
+  $('ps-other').addEventListener('click', () => $('sketch-photo-file').click());
+  $('ps-close').addEventListener('click', () => $('photo-sketch-sheet').close());
+  $('photo-sketch-sheet').addEventListener('click', e => { if (e.target === $('photo-sketch-sheet')) $('photo-sketch-sheet').close(); });
+  $('ps-strength').addEventListener('input', renderPhotoSketchPreview);
+  $('ps-filter-btn').addEventListener('click', () => {
+    psMode = 'filter';
+    $('ps-filter-btn').setAttribute('aria-pressed', 'true');
+    $('ps-ai-btn').setAttribute('aria-pressed', 'false');
+    renderPhotoSketchPreview();
+    message('ps-status', 'Instant graphite filter ready.');
+  });
+  $('ps-ai-btn').addEventListener('click', () => {
+    if (S.offline) { message('ps-status', 'AI pencil sketch needs an internet connection. Instant filter works offline!', true); return; }
+    psMode = 'ai';
+    $('ps-filter-btn').setAttribute('aria-pressed', 'false');
+    $('ps-ai-btn').setAttribute('aria-pressed', 'true');
+    message('ps-status', 'AI will draw a clean black & white pencil sketch from this photo when you add it.');
+  });
+  $('ps-add').addEventListener('click', async () => {
+    if (!psImage) return;
+    if (S.layers.length >= MAX_LAYERS) { message('ps-status', 'Maximum 12 layers reached. Delete or merge one first.', true); return; }
+    const strength = Number($('ps-strength').value);
+    $('ps-add').disabled = true;
+    message('ps-status', psMode === 'ai' ? '\u2726 AI is sketching your photo in black & white pencil\u2026' : 'Creating pencil sketch layer\u2026');
+    try {
+      let layerData;
+      if (S.offline) {
+        const rendered = clientPencilCanvas(psImage, strength);
+        const fit = Math.min(W / rendered.width, H / rendered.height);
+        const w = rendered.width * fit / W, h = rendered.height * fit / H;
+        layerData = {
+          name: `Pencil \u00b7 ${psName}`.slice(0, 40),
+          visible: true,
+          opacity: 0.72,
+          strokes: [],
+          raster: { id: rendered.toDataURL('image/png'), x: (1 - w) / 2, y: (1 - h) / 2, w, h },
+        };
+      } else {
+        const res = await postJSON('/api/sketch/photo', JSON.stringify({
+          image: photoDataUrl(psImage), name: psName, mode: psMode, strength,
+        }));
+        layerData = res.layer;
+      }
+      pushUndo();
+      const sketchLayer = newLayer(layerData.name, {
+        visible: layerData.visible ?? true,
+        opacity: layerData.opacity ?? 0.72,
+        strokes: [],
+        raster: layerData.raster,
+      });
+      S.layers.splice(Math.max(0, S.layers.indexOf(activeLayer())), 0, sketchLayer);
+      if (S.layers.length < MAX_LAYERS && !S.layers.some(l => l !== sketchLayer && !l.raster)) {
+        const drawLayer = newLayer('Draw here');
+        S.layers.push(drawLayer);
+        S.activeId = drawLayer.id;
+      }
+      recount();
+      rebuildAll();
+      $('photo-sketch-sheet').close();
+      logEvent(psMode === 'ai' ? 'ai' : 'artist', 'Pencil sketch', sketchLayer.name);
+      message('drawing-status', `Added B&W pencil layer \u201c${sketchLayer.name}\u201d. Draw on top, or move/resize it with Move (V).`);
+    } catch (error) {
+      message('ps-status', error.message, true);
+    } finally {
+      $('ps-add').disabled = false;
+    }
+  });
   $('layer-hud').addEventListener('click', () => {
     if (matchMedia('(max-width: 899px)').matches) setLayersOpen(true);
     else document.querySelectorAll('#layers-panel .layer.active').forEach(n => { n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse'); });
