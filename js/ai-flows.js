@@ -866,6 +866,21 @@ export function renderOverlay() {
     octx.fill();
     octx.restore();
   }
+  if (S.magicSel) {
+    if (S.magicSel.isRaster && S.magicSel.highlight) {
+      octx.save();
+      octx.drawImage(S.magicSel.highlight, 0, 0, W, H);
+      octx.restore();
+    } else if (S.magicSel.strokes?.length) {
+      octx.save();
+      octx.strokeStyle = '#7c3aed';
+      octx.shadowColor = '#7c3aed';
+      octx.shadowBlur = 14;
+      octx.globalAlpha = 0.72;
+      S.magicSel.strokes.forEach(s => drawStroke(octx, { ...s, color: '#7c3aed', fill: null }));
+      octx.restore();
+    }
+  }
   octx.restore();
 }
 fn.renderOverlay = renderOverlay;
@@ -1091,6 +1106,23 @@ export function renderTray() {
   tray.replaceChildren();
   tray.classList.remove('error');
   const pending = pendingCount();
+  if (!ready && !pending && S.magicBusy) {
+    tray.hidden = false;
+    tray.append(el('span', 'tray-note pending', '\u2726 MagicTouch is isolating that object\u2026'));
+    return;
+  }
+  if (!ready && !pending && S.magicSel) {
+    tray.hidden = false;
+    const what = S.magicSel.isRaster ? 'Object selected' : `${plural(S.magicSel.strokes.length, 'stroke')} selected`;
+    tray.append(
+      el('span', 'tray-note', `\u2726 ${what} on \u201c${S.magicSel.layerName}\u201d`),
+      trayButton('\u2726 Lift to new layer <kbd>\u23ce</kbd>', 'Lift to new layer|Extract this object onto its own layer (keeps the original untouched).', () => fn.liftMagicToLayer?.({ cutOriginal: false })),
+      trayButton('\u2702 Cut &amp; lift', 'Cut & lift|Extract onto a new layer and remove it from the original layer.', () => fn.liftMagicToLayer?.({ cutOriginal: true })),
+      trayButton('\u25ce Find similar', 'Find similar|Search your Voyage library using just this extracted object.', () => fn.searchMagicCutout?.()),
+      trayButton('Cancel <kbd>Esc</kbd>', 'Cancel selection', () => fn.clearMagicSel?.()),
+    );
+    return;
+  }
   if (!ready && !pending && S.tool === 'place' && S.placing) {
     tray.hidden = false;
     tray.textContent = `\u25c6 Drag a box where "${S.placing.name}" goes, or tap to drop it at full size. Esc cancels.`;

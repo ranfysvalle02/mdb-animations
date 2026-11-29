@@ -216,6 +216,7 @@
             <button type="button" class="tool" data-tool="fill" aria-pressed="false" aria-label="Fill and recolor strokes" data-tip="Fill &amp; color &middot; G|Tap inside a closed shape to fill it, tap a line to recolor it, or drag across a section of any line to color just that part."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11l-8-8-8 8 8 8 8-8z"/><path d="M5 11h14M20 16c0 1.7-1 3-1 3s-1-1.3-1-3a1 1 0 0 1 2 0z"/></svg></button>
             <button type="button" class="tool" data-tool="eraser" aria-pressed="false" aria-label="Eraser" data-tip="Eraser &middot; E|Only erases the selected layer."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l9-9 6 6-6 6H7z"/><path d="M8 11l6 6M13 19h8"/></svg></button>
             <button type="button" class="tool" data-tool="move" aria-pressed="false" aria-label="Select and move" data-tip="Select &amp; move &middot; V|Tap anything you drew or placed to grab it. Drag to move; pull the corner to resize."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
+            <button type="button" class="tool magic-tool" data-tool="magic" aria-pressed="false" aria-label="Magic extract to layer" data-tip="Magic extract &middot; W|Tap any object on a photo or drawing to segment it with MediaPipe MagicTouch and lift it onto its own layer."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l11-11M13 7l4 4"/><path d="M19 3l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM9 3l.6 1.4L11 5l-1.4.6L9 7l-.6-1.4L7 5l1.4-.6z"/></svg></button>
             <button type="button" class="tool" data-tool="line" aria-pressed="false" aria-label="Line" data-tip="Line &middot; L|Shift snaps to 45&deg;."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5"/></svg></button>
             <button type="button" class="tool" data-tool="rect" aria-pressed="false" aria-label="Rectangle" data-tip="Rectangle &middot; U|Shift for a square."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg></button>
             <button type="button" class="tool" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse" data-tip="Ellipse &middot; O|Shift for a circle."><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
@@ -603,10 +604,11 @@
     </dialog>
 
     <dialog id="photo-sketch-sheet" class="sheet photo-sketch-sheet" aria-labelledby="ps-title">
-      <div class="sheet-head"><div><p class="eyebrow">Photo to sketch layer</p><h2 id="ps-title">Black &amp; white pencil layer</h2><p class="muted">Convert any photo into a monochrome graphite underdrawing on transparent paper so you can draw over it.</p></div><button type="button" id="ps-close" class="close" aria-label="Close">&times;</button></div>
+      <div class="sheet-head"><div><p class="eyebrow">Photo to sketch layer</p><h2 id="ps-title">Black &amp; white pencil layer</h2><p class="muted">Convert the whole photo &mdash; or tap any object in it to isolate &amp; lift just that subject with MagicTouch.</p></div><button type="button" id="ps-close" class="close" aria-label="Close">&times;</button></div>
       <div class="ps-stage">
-        <canvas id="ps-preview" width="600" height="390" aria-label="Pencil sketch preview"></canvas>
+        <canvas id="ps-preview" class="magic-ready" width="600" height="390" aria-label="Pencil sketch preview. Tap an object to select it."></canvas>
       </div>
+      <p class="ps-hint">Tip: Tap any subject in the preview above to isolate just that object onto its own layer.</p>
       <div class="ps-controls">
         <label class="ps-strength"><span>Pencil weight</span><input type="range" id="ps-strength" min="0.5" max="1.8" step="0.1" value="1.0"><output id="ps-strength-val" for="ps-strength">1.0</output></label>
         <div class="ps-modes" role="group" aria-label="Conversion mode">
@@ -617,6 +619,8 @@
       <p id="ps-status" class="status" role="status" aria-live="polite"></p>
       <div class="ex-actions">
         <button type="button" id="ps-add" class="pill primary">Add as pencil layer</button>
+        <button type="button" id="ps-cutout-btn" class="pill" hidden>&#10022; Lift color cutout</button>
+        <button type="button" id="ps-clear-sel" class="mini" hidden>Reset selection</button>
         <button type="button" id="ps-other" class="pill">Pick another photo</button>
       </div>
     </dialog>
@@ -640,6 +644,7 @@
         <div><dt><kbd>&#8984;Z</kbd> <kbd>&#8679;&#8984;Z</kbd></dt><dd>Undo, redo</dd></div>
         <div><dt><kbd>F</kbd></dt><dd>Focus: full-screen paper</dd></div>
         <div><dt><kbd>G</kbd></dt><dd>Fill shapes &amp; recolor stroke sections</dd></div>
+        <div><dt><kbd>W</kbd></dt><dd>Magic extract: tap an object to lift it onto its own layer</dd></div>
         <div><dt><kbd>C</kbd></dt><dd>Chain color (start/stop multi-color lines)</dd></div>
         <div><dt><kbd>&#8984;K</kbd> <kbd>/</kbd></dt><dd>Search your assets</dd></div>
         <div><dt><kbd>&#8984;E</kbd></dt><dd>Export</dd></div>

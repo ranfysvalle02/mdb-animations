@@ -367,6 +367,12 @@ class PhotoSketchRequest(BaseModel):
     strength: float = Field(default=1.0, ge=0.4, le=2.0, allow_inf_nan=False)
 
 
+class RasterUploadRequest(BaseModel):
+    """Persist a client-extracted cutout PNG (e.g. MediaPipe Interactive Segmenter) as an owner-scoped raster."""
+    model_config = ConfigDict(extra="forbid")
+    image: str = Field(min_length=24, max_length=MAX_QUERY_IMAGE, pattern=r"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$")
+
+
 class CatalogImportRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     slugs: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")]] = Field(default_factory=list, max_length=30)

@@ -8,6 +8,9 @@ import {
   drawStroke, renderLayer, frameImage, paintArtwork, composite, scheduleComposite,
   canvasIsBlank, rebuildAll, updateControls, madeBy,
 } from './render.js';
+import {
+  segmentAtPoint, buildMaskHighlight, extractCutoutCanvas, selectStrokesInMask,
+} from './magic.js';
 
 // ---------------------------------------------------------------- history
 export const snapshot = () => ({ active: S.activeId, layers: copyStack(S.layers) });
@@ -644,12 +647,195 @@ export function setTool(next) {
   canvas.classList.toggle('move-mode', S.tool === 'move');
   canvas.classList.toggle('stamp-mode', S.tool === 'stamp');
   canvas.classList.toggle('fill-mode', S.tool === 'fill');
+  canvas.classList.toggle('magic-mode', S.tool === 'magic');
   canvas.classList.toggle('ink-mode', S.tool === 'pen' || S.tool === 'eraser');
   if (S.tool !== 'pen' && S.tool !== 'eraser') { $('brush-cursor').hidden = true; $('canvas-frame').classList.remove('brushing'); }
   if (S.tool !== 'stamp' && S.stampHover) { S.stampHover = null; fn.renderOverlay?.(); }
+  if (S.tool !== 'magic' && S.magicSel) clearMagicSel();
   updateHud();
   if (wasPlacing && next !== 'place') fn.renderTray?.();
 }
+
+export function clearMagicSel() {
+  if (!S.magicSel && !S.magicBusy) return;
+  S.magicSel = null;
+  S.magicBusy = false;
+  fn.renderOverlay?.();
+  fn.renderTray?.();
+}
+fn.clearMagicSel = clearMagicSel;
+
+async function persistCutoutRaster(canvasOut) {
+  const dataUrl = canvasOut.toDataURL('image/png');
+  if (S.offline) return dataUrl;
+  const res = await postJSON('/api/rasters', JSON.stringify({ image: dataUrl }));
+  return res.id;
+}
+
+export async function runMagicSelect(point) {
+  if (S.magicBusy) return;
+  const current = activeLayer();
+  const target = inked(current) ? current : [...S.layers].reverse().find(l => l.visible && inked(l));
+  if (!target) {
+    fn.flashTray?.('Nothing to extract yet: draw or bring in a photo first.');
+    return;
+  }
+  S.activeId = target.id;
+  renderLayersPanel();
+  S.magicBusy = true;
+  S.magicSel = null;
+  fn.renderOverlay?.();
+  fn.renderTray?.();
+  try {
+    const isRaster = !!target.raster;
+    const whiteSrc = frameImage([{ ...target, visible: true, opacity: 1 }], W);
+    const { mask, width: mw, height: mh, fallback } = await segmentAtPoint(whiteSrc, point.x, point.y);
+    if (!S.magicBusy) return;
+    if (isRaster) {
+      const alphaCanvas = document.createElement('canvas');
+      alphaCanvas.width = W;
+      alphaCanvas.height = H;
+      alphaCanvas.getContext('2d').drawImage(layerCanvas(target.id), 0, 0, W, H);
+      const { canvas: highlight, count } = buildMaskHighlight(mask, mw, mh, W, H);
+      if (!count) {
+        S.magicBusy = false;
+        fn.flashTray?.('No distinct object found there. Try tapping directly on the subject.');
+        return;
+      }
+      S.magicSel = {
+        layerId: target.id, layerName: target.name, isRaster: true,
+        mask, mw, mh, highlight, alphaCanvas, whiteSrc, fallback,
+      };
+    } else {
+      let strokes = selectStrokesInMask(target, mask, mw, mh);
+      if (!strokes.length) {
+        const hit = hitStrokePoint(target, point, 20);
+        if (hit) strokes = [hit.stroke];
+      }
+      if (!strokes.length) {
+        S.magicBusy = false;
+        fn.flashTray?.('No strokes found at that tap. Tap directly on a drawing part.');
+        return;
+      }
+      S.magicSel = {
+        layerId: target.id, layerName: target.name, isRaster: false,
+        strokes, mask, mw, mh, whiteSrc, fallback,
+      };
+    }
+  } catch (error) {
+    fn.flashTray?.(`Magic select couldn't run: ${error.message}`, true);
+  } finally {
+    S.magicBusy = false;
+    fn.renderOverlay?.();
+    fn.renderTray?.();
+  }
+}
+
+export async function liftMagicToLayer({ cutOriginal = false } = {}) {
+  const sel = S.magicSel;
+  if (!sel) return;
+  const source = S.layers.find(l => l.id === sel.layerId);
+  if (!source) { clearMagicSel(); return; }
+  if (S.layers.length >= MAX_LAYERS) {
+    fn.flashTray?.('Canvas already has 12 layers. Delete or merge one first.', true);
+    return;
+  }
+  if (sel.isRaster) {
+    const cutout = extractCutoutCanvas(sel.alphaCanvas, sel.mask, sel.mw, sel.mh);
+    if (!cutout) { fn.flashTray?.('Selection was empty.', true); return; }
+    S.magicBusy = true;
+    fn.renderTray?.();
+    try {
+      const rasterId = await persistCutoutRaster(cutout.canvas);
+      let updatedSourceRaster = null;
+      if (cutOriginal && source.raster) {
+        // Erase the extracted object from the source layer's pixels.
+        const erased = document.createElement('canvas');
+        erased.width = W;
+        erased.height = H;
+        const eg = erased.getContext('2d');
+        eg.drawImage(sel.alphaCanvas, 0, 0);
+        const maskCanvas = document.createElement('canvas');
+        maskCanvas.width = sel.mw;
+        maskCanvas.height = sel.mh;
+        const mg = maskCanvas.getContext('2d');
+        const mImg = mg.createImageData(sel.mw, sel.mh);
+        for (let i = 0; i < sel.mask.length; i++) {
+          mImg.data[i * 4 + 3] = Math.round(Math.max(0, Math.min(1, (sel.mask[i] - 0.42) / 0.18)) * 255);
+        }
+        mg.putImageData(mImg, 0, 0);
+        eg.globalCompositeOperation = 'destination-out';
+        eg.drawImage(maskCanvas, 0, 0, W, H);
+        const remId = await persistCutoutRaster(erased);
+        updatedSourceRaster = { id: remId, x: 0, y: 0, w: 1, h: 1 };
+      }
+      pushUndo();
+      if (updatedSourceRaster) source.raster = updatedSourceRaster;
+      const lifted = newLayer(`Cutout \u00b7 ${source.name}`.slice(0, 40), {
+        raster: { id: rasterId, ...cutout.box },
+      });
+      const idx = S.layers.indexOf(source) + 1;
+      S.layers.splice(idx, 0, lifted);
+      S.activeId = lifted.id;
+      S.magicSel = null;
+      S.magicBusy = false;
+      recount();
+      rebuildAll();
+      setTool('move');
+      logEvent('ai', cutOriginal ? 'Cut & lifted layer' : 'Extracted layer', lifted.name);
+      fn.flashTray?.(`\u2726 Lifted \u201c${lifted.name}\u201d onto its own layer! Drag or resize it.`);
+    } catch (error) {
+      S.magicBusy = false;
+      fn.flashTray?.(`Couldn't lift cutout: ${error.message}`, true);
+      fn.renderTray?.();
+    }
+    return;
+  }
+
+  // Vector stroke extraction
+  const picked = sel.strokes.filter(s => source.strokes.includes(s));
+  if (!picked.length) { clearMagicSel(); return; }
+  pushUndo();
+  const movedStrokes = picked.map(s => ({ ...s, points: s.points.map(p => ({ ...p })), seq: nextSeq() }));
+  if (cutOriginal) {
+    const pickedSet = new Set(picked);
+    source.strokes = source.strokes.filter(s => !pickedSet.has(s));
+  }
+  const lifted = newLayer(`Cutout \u00b7 ${source.name}`.slice(0, 40), { strokes: movedStrokes });
+  S.layers.splice(S.layers.indexOf(source) + 1, 0, lifted);
+  S.activeId = lifted.id;
+  S.magicSel = null;
+  recount();
+  rebuildAll();
+  setTool('move');
+  logEvent('ai', cutOriginal ? 'Lifted strokes to layer' : 'Copied strokes to layer', `${plural(movedStrokes.length, 'stroke')} -> ${lifted.name}`);
+  fn.flashTray?.(`\u2726 Lifted ${plural(movedStrokes.length, 'stroke')} onto \u201c${lifted.name}\u201d! Drag or resize.`);
+}
+fn.liftMagicToLayer = liftMagicToLayer;
+
+export async function searchMagicCutout() {
+  const sel = S.magicSel;
+  if (!sel) return;
+  const cutout = sel.isRaster
+    ? extractCutoutCanvas(sel.whiteSrc, sel.mask, sel.mw, sel.mh)
+    : (() => {
+      const shot = frameImage([{ visible: true, opacity: 1, strokes: sel.strokes }], 512);
+      return { canvas: shot };
+    })();
+  if (!cutout) return;
+  const flat = document.createElement('canvas');
+  flat.width = cutout.canvas.width;
+  flat.height = cutout.canvas.height;
+  const g = flat.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, flat.width, flat.height);
+  g.drawImage(cutout.canvas, 0, 0);
+  const image = flat.toDataURL('image/jpeg', 0.86);
+  clearMagicSel();
+  fn.showLibrary?.();
+  await fn.searchPerspectives?.({ image }, 'Magic cutout');
+}
+fn.searchMagicCutout = searchMagicCutout;
 
 export function nextSwatchColor(current = $('ink').value) {
   const palette = SWATCH_COLORS.filter(c => c !== '#ffffff');
@@ -1209,20 +1395,25 @@ function applyFillSession(session) {
 let psImage = null;
 let psName = 'Photo sketch';
 let psMode = 'filter';
+let psMask = null; // { mask, mw, mh, highlight, origCanvas }
 
-function clientPencilCanvas(img, strength = 1.0) {
+function photoSourceCanvas(img) {
   const maxSide = 960;
   const k = Math.min(1, maxSide / Math.max(img.width, img.height));
-  const w = Math.max(24, Math.round(img.width * k));
-  const h = Math.max(24, Math.round(img.height * k));
+  const c = document.createElement('canvas');
+  c.width = Math.max(24, Math.round(img.width * k));
+  c.height = Math.max(24, Math.round(img.height * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
 
-  const src = document.createElement('canvas');
-  src.width = w; src.height = h;
-  const sg = src.getContext('2d');
-  sg.fillStyle = '#ffffff';
-  sg.fillRect(0, 0, w, h);
-  sg.drawImage(img, 0, 0, w, h);
-  const srcData = sg.getImageData(0, 0, w, h).data;
+function clientPencilCanvas(imgOrCanvas, strength = 1.0) {
+  const src = imgOrCanvas instanceof HTMLCanvasElement ? imgOrCanvas : photoSourceCanvas(imgOrCanvas);
+  const w = src.width, h = src.height;
+  const srcData = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
 
   const grayCanvas = document.createElement('canvas');
   grayCanvas.width = w; grayCanvas.height = h;
@@ -1273,18 +1464,27 @@ function renderPhotoSketchPreview() {
   const preview = $('ps-preview');
   preview.width = rendered.width;
   preview.height = rendered.height;
-  preview.getContext('2d').drawImage(rendered, 0, 0);
+  const pg = preview.getContext('2d');
+  pg.clearRect(0, 0, preview.width, preview.height);
+  pg.drawImage(rendered, 0, 0);
+  if (psMask?.highlight) {
+    pg.drawImage(psMask.highlight, 0, 0, preview.width, preview.height);
+  }
+  $('ps-cutout-btn').hidden = !psMask;
+  $('ps-clear-sel').hidden = !psMask;
+  $('ps-add').textContent = psMask ? 'Add selected as pencil layer' : 'Add as pencil layer';
 }
 
-function photoDataUrl(img) {
-  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+function photoDataUrl(imgOrCanvas) {
+  if (imgOrCanvas instanceof HTMLCanvasElement) return imgOrCanvas.toDataURL('image/png');
+  const k = Math.min(1, 1024 / Math.max(imgOrCanvas.width, imgOrCanvas.height));
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.width * k));
-  c.height = Math.max(1, Math.round(img.height * k));
+  c.width = Math.max(1, Math.round(imgOrCanvas.width * k));
+  c.height = Math.max(1, Math.round(imgOrCanvas.height * k));
   const g = c.getContext('2d');
   g.fillStyle = '#ffffff';
   g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(img, 0, 0, c.width, c.height);
+  g.drawImage(imgOrCanvas, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.88);
 }
 
@@ -1292,10 +1492,11 @@ function openPhotoSketchFile(file) {
   if (!file) return;
   psName = file.name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 32) || 'Photo sketch';
   psMode = 'filter';
+  psMask = null;
   $('ps-filter-btn').setAttribute('aria-pressed', 'true');
   $('ps-ai-btn').setAttribute('aria-pressed', 'false');
   $('ps-strength').value = '1.0';
-  message('ps-status', 'Live B&W graphite preview. Adjust weight or switch to AI pencil sketch.');
+  message('ps-status', 'Live B&W graphite preview. Tap any object to isolate it, or add the whole photo.');
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
@@ -1363,6 +1564,10 @@ export function initCanvas() {
       canvas.setPointerCapture(S.pointer);
       S.placeDraft = { x0: point.x, y0: point.y, x1: point.x, y1: point.y };
       fn.renderOverlay?.();
+      return;
+    }
+    if (S.tool === 'magic') {
+      runMagicSelect(point);
       return;
     }
     if (S.tool === 'move') {
@@ -1790,6 +1995,62 @@ export function initCanvas() {
     $('ps-ai-btn').setAttribute('aria-pressed', 'true');
     message('ps-status', 'AI will draw a clean black & white pencil sketch from this photo when you add it.');
   });
+  $('ps-preview').addEventListener('click', async event => {
+    if (!psImage) return;
+    const rect = $('ps-preview').getBoundingClientRect();
+    const nx = Math.max(0.001, Math.min(0.999, (event.clientX - rect.left) / rect.width));
+    const ny = Math.max(0.001, Math.min(0.999, (event.clientY - rect.top) / rect.height));
+    message('ps-status', '\u2726 Running MagicTouch segmentation\u2026');
+    try {
+      const origCanvas = photoSourceCanvas(psImage);
+      const { mask, width: mw, height: mh } = await segmentAtPoint(origCanvas, nx, ny);
+      const { canvas: highlight, count } = buildMaskHighlight(mask, mw, mh, origCanvas.width, origCanvas.height);
+      if (!count) { message('ps-status', 'No object isolated there. Tap directly on a subject.'); return; }
+      psMask = { mask, mw, mh, highlight, origCanvas };
+      renderPhotoSketchPreview();
+      message('ps-status', '\u2726 Subject isolated! Add it as a pencil sketch layer or lift the color cutout.');
+    } catch (error) {
+      message('ps-status', error.message, true);
+    }
+  });
+  $('ps-clear-sel').addEventListener('click', () => {
+    psMask = null;
+    renderPhotoSketchPreview();
+    message('ps-status', 'Selection cleared \u2014 showing the whole photo.');
+  });
+  $('ps-cutout-btn').addEventListener('click', async () => {
+    if (!psMask || S.layers.length >= MAX_LAYERS) return;
+    const cutout = extractCutoutCanvas(psMask.origCanvas, psMask.mask, psMask.mw, psMask.mh);
+    if (!cutout) { message('ps-status', 'Cutout was empty.', true); return; }
+    $('ps-cutout-btn').disabled = true;
+    message('ps-status', '\u2726 Lifting color cutout onto its own layer\u2026');
+    try {
+      const rasterId = await persistCutoutRaster(cutout.canvas);
+      const fit = Math.min(W / psMask.origCanvas.width, H / psMask.origCanvas.height);
+      const ox = (1 - psMask.origCanvas.width * fit / W) / 2;
+      const oy = (1 - psMask.origCanvas.height * fit / H) / 2;
+      const w = cutout.box.w * psMask.origCanvas.width * fit / W;
+      const h = cutout.box.h * psMask.origCanvas.height * fit / H;
+      const x = ox + cutout.box.x * psMask.origCanvas.width * fit / W;
+      const y = oy + cutout.box.y * psMask.origCanvas.height * fit / H;
+      pushUndo();
+      const layer = newLayer(`Cutout \u00b7 ${psName}`.slice(0, 40), {
+        visible: true, opacity: 1, strokes: [], raster: { id: rasterId, x, y, w, h },
+      });
+      S.layers.splice(S.layers.indexOf(activeLayer()) + 1, 0, layer);
+      S.activeId = layer.id;
+      recount();
+      rebuildAll();
+      $('photo-sketch-sheet').close();
+      setTool('move');
+      logEvent('ai', 'Magic cutout', layer.name);
+      message('drawing-status', `\u2726 Lifted \u201c${layer.name}\u201d onto its own layer! Drag or resize with Move (V).`);
+    } catch (error) {
+      message('ps-status', error.message, true);
+    } finally {
+      $('ps-cutout-btn').disabled = false;
+    }
+  });
   $('ps-add').addEventListener('click', async () => {
     if (!psImage) return;
     if (S.layers.length >= MAX_LAYERS) { message('ps-status', 'Maximum 12 layers reached. Delete or merge one first.', true); return; }
@@ -1797,9 +2058,25 @@ export function initCanvas() {
     $('ps-add').disabled = true;
     message('ps-status', psMode === 'ai' ? '\u2726 AI is sketching your photo in black & white pencil\u2026' : 'Creating pencil sketch layer\u2026');
     try {
+      let inputImg = psImage;
+      let cutoutBox = null;
+      if (psMask) {
+        const iso = extractCutoutCanvas(psMask.origCanvas, psMask.mask, psMask.mw, psMask.mh);
+        if (iso) {
+          const whiteFlat = document.createElement('canvas');
+          whiteFlat.width = iso.canvas.width;
+          whiteFlat.height = iso.canvas.height;
+          const wg = whiteFlat.getContext('2d');
+          wg.fillStyle = '#ffffff';
+          wg.fillRect(0, 0, whiteFlat.width, whiteFlat.height);
+          wg.drawImage(iso.canvas, 0, 0);
+          inputImg = whiteFlat;
+          cutoutBox = iso.box;
+        }
+      }
       let layerData;
       if (S.offline) {
-        const rendered = clientPencilCanvas(psImage, strength);
+        const rendered = clientPencilCanvas(inputImg, strength);
         const fit = Math.min(W / rendered.width, H / rendered.height);
         const w = rendered.width * fit / W, h = rendered.height * fit / H;
         layerData = {
@@ -1811,9 +2088,21 @@ export function initCanvas() {
         };
       } else {
         const res = await postJSON('/api/sketch/photo', JSON.stringify({
-          image: photoDataUrl(psImage), name: psName, mode: psMode, strength,
+          image: photoDataUrl(inputImg), name: psName, mode: psMode, strength,
         }));
         layerData = res.layer;
+        if (cutoutBox && psMask) {
+          const fit = Math.min(W / psMask.origCanvas.width, H / psMask.origCanvas.height);
+          const ox = (1 - psMask.origCanvas.width * fit / W) / 2;
+          const oy = (1 - psMask.origCanvas.height * fit / H) / 2;
+          layerData.raster = {
+            ...layerData.raster,
+            x: ox + cutoutBox.x * psMask.origCanvas.width * fit / W,
+            y: oy + cutoutBox.y * psMask.origCanvas.height * fit / H,
+            w: cutoutBox.w * psMask.origCanvas.width * fit / W,
+            h: cutoutBox.h * psMask.origCanvas.height * fit / H,
+          };
+        }
       }
       pushUndo();
       const sketchLayer = newLayer(layerData.name, {

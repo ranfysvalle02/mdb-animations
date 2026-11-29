@@ -375,11 +375,15 @@ export function initShell() {
     } else if (!mod && (event.key === '[' || event.key === ']')) {
       event.preventDefault();
       setWidth(Number($('width').value) + (event.key === ']' ? 2 : -2));
+    } else if (event.key === 'Enter' && S.magicSel && !event.target.closest?.('button, a, [role="button"]')) {
+      event.preventDefault();
+      fn.liftMagicToLayer?.({ cutOriginal: false });
     } else if (event.key === 'Enter' && activeSpark() && !event.target.closest?.('button, a, [role="button"]')) {
       event.preventDefault();
       acceptSpark();
     } else if (event.key === 'Escape') {
-      if (document.body.classList.contains('focus-mode') && !activeSpark() && S.tool !== 'place') setFocus(false);
+      if (S.magicSel || S.magicBusy) fn.clearMagicSel?.();
+      else if (document.body.classList.contains('focus-mode') && !activeSpark() && S.tool !== 'place') setFocus(false);
       else if ($('layers-panel').classList.contains('open')) setLayersOpen(false);
       else if (!$('kit').hidden) fn.closeKit?.();
       else if (!$('refine-pick').hidden) closeRefinePick();

@@ -36,7 +36,7 @@ from backend.library import CANVAS_HEIGHT, CANVAS_WIDTH, RASTERS, Library, Libra
 from backend.models import (
     ASSET_TYPES, MAX_LAYERS, RASTER_ID, Asset, AssetMetadataUpdate, AssetSearch, BulkDeleteRequest, BulkOrganizeRequest,
     CatalogImportRequest, HistoryEvent, IdeaRequest, ImportSource, Layer, LayersRequest, MomentRequest,
-    PhotoSketchRequest, ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
+    PhotoSketchRequest, RasterUploadRequest, ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
 )
 from backend.prebaked import PREBAKED, PREBAKED_BY_SLUG, prebaked_png, prebaked_summary
 
@@ -623,6 +623,24 @@ def raster(request: Request, raster_id: str = Path_(pattern=RASTER_ID)) -> Respo
     if data is None:
         raise HTTPException(404, "Layer pixels not found.")
     return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.post("/api/rasters", status_code=201)
+async def upload_raster(request: Request) -> dict:
+    """Store a transparent cutout PNG (e.g. from Magic Extract) once per owner by SHA-256."""
+    body = await read_json(request, RasterUploadRequest, MAX_SEARCH_BODY)
+    encoded = body.image.split(",", 1)[1]
+    try:
+        picture = PILImage.open(io.BytesIO(base64.b64decode(encoded)))
+        picture.load()
+    except (ValueError, OSError, UnidentifiedImageError) as exc:
+        raise HTTPException(422, "That cutout couldn't be read as an image.") from exc
+    if picture.width * picture.height > 16_000_000:
+        raise HTTPException(422, "That cutout is too large.")
+    picture = picture.convert("RGBA")
+    picture.thumbnail((2048, 2048), PILImage.LANCZOS)
+    raster_id = await run_in_threadpool(assets(request).put_raster, picture)
+    return {"id": raster_id, "width": picture.width, "height": picture.height}
 
 
 @app.post("/api/import", status_code=201)

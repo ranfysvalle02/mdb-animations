@@ -437,6 +437,8 @@ export function showLibrary() {
   fn.setView?.('home');
   document.querySelector('.library').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+fn.showLibrary = showLibrary;
+fn.searchPerspectives = searchPerspectives;
 
 export async function findSimilar(item = null) {
   const asset = item || (S.editing?.kind === 'asset' && S.revision === S.savedRevision ? { id: S.editing.id, name: $('title').value.trim() } : null);

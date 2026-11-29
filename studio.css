@@ -1432,6 +1432,10 @@ body:not(.making-backdrop) .starter-strip { display: none !important; }
   box-shadow: 0 0 0 2px rgba(109, 40, 217, 0.16);
 }
 canvas.fill-mode { cursor: cell; }
+canvas.magic-mode { cursor: crosshair; }
+.tool.magic-tool[aria-pressed="true"] { background: var(--violet-soft); color: var(--violet-hover); box-shadow: 0 0 0 1px var(--violet-line), var(--shadow-sm); }
+.ps-stage canvas.magic-ready { cursor: crosshair; }
+.ps-hint { margin: 8px 0 0; font-size: 12px; color: var(--violet-hover); font-weight: 500; }
 
 /* ---------- Photo to B&W Pencil Sketch Sheet ---------- */
 .photo-sketch-sheet { width: min(680px, calc(100vw - 24px)); }

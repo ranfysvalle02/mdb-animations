@@ -359,3 +359,6 @@ def test_photo_sketch_produces_transparent_bw_pencil_layer(client):
     res_ai = http.post("/api/sketch/photo", json={"image": data_url, "name": "pose", "mode": "ai"})
     assert res_ai.status_code == 200 and res_ai.json()["mode"] == "ai"
     http.ai.photo_sketch.assert_called_once()
+
+    up = http.post("/api/rasters", json={"image": data_url})
+    assert up.status_code == 201 and up.json()["id"] == "a" * 64
