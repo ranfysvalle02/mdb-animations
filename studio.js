@@ -1142,9 +1142,9 @@
     const card = $('spark-card');
     card.classList.add('loading');
     card.classList.remove('kept');
-    $('spark-go').textContent = '\u270f\ufe0f Draw it';
+    $('spark-go').textContent = 'Draw it';
     $('spark-now').classList.add('working');
-    $('spark-kicker').textContent = ideaSeed ? '\ud83d\udca1 Spark \u00b7 from a pattern in your library' : '\ud83d\udca1 Spark';
+    $('spark-kicker').textContent = ideaSeed ? 'Spark \u00b7 from a pattern in your library' : 'Spark';
     $('spark-title').textContent = 'Looking at your canvas and your library\u2026';
     $('spark-rule').hidden = true;
     $('spark-why').hidden = true;
@@ -1203,8 +1203,8 @@
     renderStarters();
     if (railed()) {
       $('spark-card').classList.add('kept');
-      $('spark-kicker').textContent = '\ud83d\udca1 Your brief';
-      $('spark-go').textContent = '\u2713 Drawing it';
+      $('spark-kicker').textContent = 'Your brief';
+      $('spark-go').textContent = 'Drawing it';
       $('spark-go').disabled = true;
     } else {
       $('flow-text').textContent = idea.rule ? `${idea.prompt} Rule: ${idea.rule}` : idea.prompt;
@@ -1446,9 +1446,9 @@
   const QUICK_REFINE = 'Clean up rough lines into smoother, more confident strokes. Keep every detail (eyes, face, markings, fills), my pose, proportions, style, and colors.';
   // Refine: you pick which layer and, if you like, say how. Reference: you pick whose style, and say what part you need.
   const PICK = {
-    refine: { button: 'refine-now', title: '\u2726 Refine what?', go: '\u2726 Refine it', required: false,
+    refine: { button: 'refine-now', title: 'Refine what?', go: 'Refine it', required: false,
       placeholder: 'How? Optional: \u201cbigger ears\u201d, \u201csmoother lines\u201d\u2026', note: 'A preview: nothing changes until you keep it.' },
-    reference: { button: 'reference-now', title: '\u270b A reference, in the style of\u2026', go: '\u270b Draw a reference', required: true,
+    reference: { button: 'reference-now', title: 'Reference, in the style of\u2026', go: 'Draw reference', required: true,
       placeholder: 'What do you need? e.g. \u201ca left fist\u201d, \u201cthe paw from behind\u201d',
       note: 'AI draws just that part, in this layer\u2019s style, beside it on its own layer. Trace it, or delete it.' }
   };
@@ -2319,9 +2319,9 @@
     const savedAsset = editing?.kind === 'asset' && revision === savedRevision;
     const name = $('title').value.trim() || (backdrop ? 'your backdrop' : 'your asset');
     const blank = canvasIsBlank();
-    const hint = blank ? `Draw ${backdrop ? 'a place' : 'a character or prop'}, rough is fine. Stuck? <b>\ud83d\udca1 Spark</b> an idea. Painted it elsewhere? <b>\u2912 Bring in</b> the PSD, or just drop it here.`
-      : savedAsset ? `<b>${esc(name)}</b> is saved and searchable four ways. <b>\u2913 Export</b> it to your animation software, or <b>\u25ce Find similar</b>.`
-        : `Need a hand or a fist to look at? <b>\u270b Reference</b>. Rough? <b>\u2726 Refine</b>. Happy? <b>Save</b>: Voyage embeds it so you can find it.`;
+    const hint = blank ? `Draw ${backdrop ? 'a place' : 'a character or prop'}, rough is fine. Stuck? <b>Spark</b> an idea. Painted elsewhere? <b>Bring in</b> a PSD, or drop it here.`
+      : savedAsset ? `<b>${esc(name)}</b> is saved and searchable four ways. <b>Export</b> it to your animation software, or <b>Find similar</b>.`
+        : `Need a hand or a pose to look at? <b>Reference</b>. Rough lines? <b>Refine</b>. Happy? <b>Save</b> so Voyage embeds it four ways.`;
     const steps = [
       { label: 'Draw', state: savedAsset ? 'done' : 'now' },
       { label: 'Save', state: savedAsset ? 'done' : blank ? '' : 'next-up', run: !savedAsset && !blank ? () => $('save-form').requestSubmit() : null,
@@ -3116,11 +3116,11 @@
   // search embeds the query once (words, a sketch, a picture, or a mix) and ranks by each view; "Blended" fuses
   // the four rankings, so what several perspectives agree on rises.
   const LENSES = [
-    { id: 'blend', icon: '\u2726', name: 'Blended', tip: 'Blended|The four views fused by rank (reciprocal rank fusion): what several perspectives agree on rises to the top.' },
-    { id: 'whole', icon: '\u25d0', name: 'Whole', tip: 'Whole|Picture and words embedded together by Voyage, as one interleaved input: the asset as a whole.' },
-    { id: 'look', icon: '\ud83d\udc41', name: 'Looks like', tip: 'Looks like|The picture alone: shape, line, color, composition. A sketch finds look-alikes here.' },
-    { id: 'meaning', icon: '\ud83d\udcac', name: 'Means', tip: 'Means|The words alone: its name, type, and description. Find a fox by \u201ca sly woodland animal\u201d, or by a doodle of one.' },
-    { id: 'tags', icon: '#', name: 'Tagged', tip: 'Tagged|Its tags alone: the shortest summary of what it is.' }
+    { id: 'blend', icon: '\u2726', short: 'Blend', name: 'Blended', tip: 'Blended|The four views fused by rank (reciprocal rank fusion): what several perspectives agree on rises to the top.' },
+    { id: 'whole', icon: '\u25d0', short: 'Whole', name: 'Whole', tip: 'Whole|Picture and words embedded together by Voyage, as one interleaved input: the asset as a whole.' },
+    { id: 'look', icon: '\u25cb', short: 'Look', name: 'Looks like', tip: 'Looks like|The picture alone: shape, line, color, composition. A sketch finds look-alikes here.' },
+    { id: 'meaning', icon: '\u2261', short: 'Meaning', name: 'Means', tip: 'Means|The words alone: its name, type, and description. Find a fox by \u201ca sly woodland animal\u201d, or by a doodle of one.' },
+    { id: 'tags', icon: '#', short: 'Tags', name: 'Tagged', tip: 'Tagged|Its tags alone: the shortest summary of what it is.' }
   ];
   const lensOf = id => LENSES.find(lens => lens.id === id);
   function resetLibrarySearch(load = true) {
@@ -3169,13 +3169,13 @@
     button.addEventListener('click', run);
     return button;
   }
-  // Where a hit ranked in each view: "👁 1 · 💬 3" says why it's here.
+  // Where a hit ranked in each view: "Whole #1 · Look #3" says why it's here.
   function rankBadges(item) {
     if (!item.ranks) return null;
     const row = el('span', 'rank-badges');
     for (const lens of LENSES.slice(1)) {
       const rank = item.ranks[lens.id];
-      const badge = el('span', `rank-badge${rank ? '' : ' miss'}`, `${lens.icon} ${rank || '\u2013'}`);
+      const badge = el('span', `rank-badge${rank ? '' : ' miss'}`, `${lens.short} ${rank ? `#${rank}` : '\u2013'}`);
       badge.dataset.tip = rank ? `${lens.name}: #${rank}|Similarity ${item.scores[lens.id].toFixed(3)} in the ${lens.name.toLowerCase()} view.`
         : `${lens.name}|Not near the top in this view.`;
       row.append(badge);
@@ -3185,16 +3185,22 @@
   function assetCard(item) {
     const card = el('div', 'card asset-card');
     const text = el('span', 'card-text');
-    text.append(el('strong', '', item.name), el('small', '', `${typeLabel(item.type)} \u00b7 v${item.version}`));
+    const titleRow = el('strong', '');
+    titleRow.append(el('span', 'card-title', item.name), el('span', 'card-meta-pill', `${typeLabel(item.type)} \u00b7 v${item.version}`));
+    text.append(titleRow);
     if (item.description) text.append(el('small', 'asset-card-about', item.description));
-    if (item.tags?.length) text.append(el('small', 'asset-card-tags', item.tags.slice(0, 5).map(tag => `#${tag}`).join(' ')));
+    if (item.tags?.length) {
+      const tagRow = el('span', 'asset-card-tags');
+      item.tags.slice(0, 4).forEach(tag => tagRow.append(el('span', 'asset-card-tag', tag)));
+      text.append(tagRow);
+    }
     const badges = rankBadges(item);
     if (badges) text.append(badges);
     else if (item.score != null) text.append(el('small', 'score-line', `similarity ${item.score.toFixed(2)}`));
     const actions = el('div', 'card-actions');
     actions.append(
-      actionButton('\u2913 Export', 'primary-mini', 'Export|SVG, PSD, OpenRaster, PNG, or a ZIP of all of them.', () => openExport(item)),
-      actionButton('\u25ce Similar', '', 'Similar|Its own four vectors are the query: no new embedding.', () => findSimilar(item)),
+      actionButton('Export', 'primary-mini', 'Export|SVG, PSD, OpenRaster, PNG, or a ZIP of all of them.', () => openExport(item)),
+      actionButton('Similar', '', 'Similar|Its own four vectors are the query: no new embedding.', () => findSimilar(item)),
       actionButton('Open', '', 'Open|Its page: description, tags, look-alikes from four perspectives, family, and versions.', () => openAssetPage(item)));
     const thumb = thumbButton(item, `Open ${item.name}`, () => openAssetPage(item));
     thumb.draggable = true;
@@ -3246,7 +3252,7 @@
   let found = null; // the perspectives on screen: { data, label, lens }
   const COLOR_CHIPS = { red: '#dc2626', orange: '#f97316', yellow: '#eab308', green: '#16a34a', blue: '#2563eb', purple: '#7c3aed', pink: '#ec4899', brown: '#92400e' };
   function renderAssetFilters() {
-    const hand = el('button', 'filter-chip', '\u270d Mostly by hand');
+    const hand = el('button', 'filter-chip', 'Mostly by hand');
     hand.type = 'button';
     hand.setAttribute('aria-pressed', String(handOnly));
     hand.dataset.tip = 'Mostly by hand|At least 80% of the visible strokes were drawn by a person (not AI, not a starter kit).';
@@ -3496,11 +3502,11 @@
     }
   }
   // The sparks shelf: the AI help the artist kept while making this asset (the idea, references, moments).
-  const SPARK_KINDS = { idea: ['\ud83d\udca1', 'Spark'], reference: ['\u270b', 'Reference'], moment: ['\ud83c\udfac', 'Moment'] };
+  const SPARK_KINDS = { idea: ['\u2726', 'Spark'], reference: ['\u25c7', 'Reference'], moment: ['\u25a3', 'Moment'] };
   function renderShelf(shelf) {
     $('ap-sparks-count').textContent = `(${shelf.length})`;
     $('ap-sparks').replaceChildren(...(shelf.length ? shelf.map((spark, i) => sparkCard(spark, i))
-      : [wuEmpty('No sparks kept yet.', 'Open it and tap \ud83d\udca1 Spark, \u270b Reference, or \ud83c\udfac Moment. What you keep and save shows up here.')]));
+      : [wuEmpty('No sparks kept yet.', 'Open an asset on the canvas and tap Spark, Reference, or Moment. What you keep and save shows up here.')]));
   }
   function sparkCard(spark, index) {
     const [icon, kind] = SPARK_KINDS[spark.kind] || ['\u2726', spark.kind];
@@ -3557,7 +3563,7 @@
     const card = el('article', 'pt-pair');
     const faces = el('div', 'pt-faces');
     faces.append(patternFace(asset));
-    const vary = actionButton('\ud83c\udf31 Variations', 'ai-mini', 'Variations|Plan lookalikes from it: AI edits its strokes, you keep and finish them.', () => { $('patterns').close(); openVariations(asset); });
+    const vary = actionButton('Variations', 'ai-mini', 'Variations|Plan lookalikes from it: AI edits its strokes, you keep and finish them.', () => { $('patterns').close(); openVariations(asset); });
     card.append(faces, el('p', 'why', `Its nearest neighbor scores only ${nearest.toFixed(2)} as a whole.`), vary);
     return card;
   }
@@ -3567,14 +3573,14 @@
     faces.append(patternFace(pair.a), patternFace(pair.b));
     const scores = el('p', 'pt-scores');
     scores.dataset.tip = 'Similarity per view|Cosine similarity of the two assets\u2019 stored Voyage vectors, view by view (0 to 1).';
-    scores.textContent = `\ud83d\udc41 looks ${pair.scores.look.toFixed(2)} \u00b7 \ud83d\udcac means ${pair.scores.meaning.toFixed(2)} \u00b7 \u25d0 whole ${pair.scores.whole.toFixed(2)}`;
+    scores.textContent = `Looks ${pair.scores.look.toFixed(2)} \u00b7 Means ${pair.scores.meaning.toFixed(2)} \u00b7 Whole ${pair.scores.whole.toFixed(2)}`;
     card.append(faces, el('p', 'why', why), scores);
     return card;
   }
-  function patternSection(icon, title, explain, nodes) {
+  function patternSection(title, explain, nodes) {
     const section = el('section', 'wu-group pt-group');
     const head = el('div', 'wu-group-head');
-    head.append(el('h3', '', `${icon} ${title} (${nodes.length})`));
+    head.append(el('h3', '', `${title} (${nodes.length})`));
     section.append(head, el('p', 'wu-explain', explain), ...(nodes.length ? [(() => { const grid = el('div', 'pt-grid'); grid.append(...nodes); return grid; })()]
       : [wuEmpty('Nothing stands out here yet.', 'Patterns sharpen as your library grows.')]));
     return section;
@@ -3596,7 +3602,7 @@
     }
     const counts = Object.entries(theme.types).map(([type, n]) => `${n} ${typeLabel(type).toLowerCase()}${n === 1 ? '' : 's'}`).join(' \u00b7 ');
     const gap = theme.missing.length ? `No ${theme.missing.map(type => typeLabel(type).toLowerCase()).join(' or ')} yet.` : 'Every kind is here.';
-    const spark = actionButton(`\ud83d\udca1 Spark ${theme.missing.length ? `a ${typeLabel(theme.missing[0]).toLowerCase()}` : 'something new'}`, 'primary-mini',
+    const spark = actionButton(`Spark ${theme.missing.length ? `a ${typeLabel(theme.missing[0]).toLowerCase()}` : 'something new'}`, 'primary-mini',
       'Spark from this pattern|AI suggests one thing to draw that fills the gap. You draw it.', () => { $('patterns').close(); openSpark(theme.seed); });
     card.append(el('strong', '', theme.label), el('small', '', `${plural(theme.size, 'asset')} \u00b7 ${counts}`), strip, el('p', 'why', gap), spark);
     return card;
@@ -3613,15 +3619,15 @@
         return;
       }
       $('pt-body').replaceChildren(
-        patternSection('\ud83e\udde9', 'Sets and their gaps', 'Grouped by what they mean. A set missing a character, a prop, or a backdrop is an opportunity: Spark one.',
+        patternSection('Sets and their gaps', 'Grouped by what they mean. A set missing a character, a prop, or a backdrop is an opportunity: Spark one.',
           found.themes.map(themeCard)),
-        patternSection('\ud83d\udc41', 'Look alike, mean different things', 'Shaped alike but about different things: a silhouette worth reusing, or two designs too easy to confuse.',
+        patternSection('Look alike, mean different things', 'Shaped alike but about different things: a silhouette worth reusing, or two designs too easy to confuse.',
           found.rhymes.map(pair => patternPair(pair, 'Same shape language, different meaning.'))),
-        patternSection('\ud83d\udcac', 'One idea, drawn two ways', 'They mean the same but look different: pick a model sheet, or keep both as styles on purpose.',
+        patternSection('One idea, drawn two ways', 'They mean the same but look different: pick a model sheet, or keep both as styles on purpose.',
           found.drift.map(pair => patternPair(pair, 'Same meaning, different look.'))),
-        patternSection('\u25d0', 'Near-twins', 'Almost the same asset twice: merge them, or keep one as a version of the other.',
+        patternSection('Near-twins', 'Almost the same asset twice: merge them, or keep one as a version of the other.',
           found.twins.map(pair => patternPair(pair, 'As good as the same drawing.'))),
-        patternSection('\ud83c\udf31', 'One of a kind', 'Nothing in your library is close to these: grow variations, or give them company.',
+        patternSection('One of a kind', 'Nothing in your library is close to these: grow variations, or give them company.',
           found.loners.map(lonerCard)));
       message('pt-status', `${plural(found.count, 'asset')} compared four ways: ${found.timing.comparisons.toLocaleString()} similarities in ${found.timing.ms} ms, 0 new embeddings.`);
     } catch (error) {
@@ -3780,8 +3786,8 @@
   }
   function assetResult(item) {
     return finderCard({ image: item.image_url, title: item.name, meta: item.description || typeLabel(item.type), extra: rankBadges(item),
-      actions: [['Open', finderAct(() => openAssetPage(item))], ['\u25c6 Place', finderAct(() => { showTop(); startPlacing(item); })],
-        ['\u25ce Similar', () => finderSimilar(item)], ['\u2913', finderAct(() => openExport(item))]] });
+      actions: [['Open', finderAct(() => openAssetPage(item))], ['Place', finderAct(() => { showTop(); startPlacing(item); })],
+        ['Similar', () => finderSimilar(item)], ['Export', finderAct(() => openExport(item))]] });
   }
   function finderSection(title, cards) {
     if (!cards.length) return [];
@@ -3812,7 +3818,7 @@
     });
     const parts = [ideas, ...finderSection('Starter scenes', scenes)];
     if (!account?.library?.assets) {
-      const pack = el('button', 'finder-pack', '\ud83c\udf81 Add the starter pack: Little Fox, Red Rocket & friends');
+      const pack = el('button', 'finder-pack', 'Add the starter pack: Little Fox, Red Rocket & friends');
       pack.type = 'button';
       pack.addEventListener('click', () => addStarterPack(pack));
       parts.push(pack);
