@@ -61,7 +61,8 @@
       <button type="button" data-go="home" style="--i:0"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span><span><b>Your assets</b><small>Start something new, or pick up an asset</small></span></button>
       <button type="button" data-go="draw" style="--i:1"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></span><span><b>Back to the canvas</b><small>Whatever you were making</small></span></button>
       <button type="button" data-go="starters" style="--i:2"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M5 18l.8 1.8L7.6 20.6l-1.8.8L5 23l-.8-1.6-1.8-.8 1.8-.8z"/></svg></span><span><b>Starters</b><small>A beach, outer space, a character sheet</small></span></button>
-      <button type="button" data-go="find" data-online style="--i:3"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span><span><b>Search assets</b><small>By words, a sketch, or a picture, four ways</small></span></button>
+      <button type="button" data-go="catalog" data-online style="--i:3"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span><span><b>Pre-baked assets</b><small>Ready-made characters, props &amp; backdrops to import</small></span></button>
+      <button type="button" data-go="find" data-online style="--i:4"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span><span><b>Search assets</b><small>By words, a sketch, or a picture, four ways</small></span></button>
       <button type="button" data-go="export" style="--i:4"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span><span><b>Export</b><small>SVG, PSD, OpenRaster, PNG for your animation software</small></span></button>
       <button type="button" data-go="help" style="--i:5"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.8-2.5 2-2.5 3.5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg></span><span><b>How it works</b><small>You draw. AI assists. You decide.</small></span></button>
       <button type="button" data-go="hood" style="--i:6"><span class="menu-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span><b>Under the hood</b><small>Voyage AI, MongoDB Atlas, Gemini, in plain words</small></span></button>
@@ -100,7 +101,12 @@
     <section class="library" data-online aria-labelledby="library-heading">
       <div class="library-head">
         <div><h2 id="library-heading">Your assets</h2><p class="library-sub">Search by words, a doodle, or a picture across four Voyage perspectives.</p></div>
-        <span class="library-actions"><button type="button" id="patterns-open" class="pill ai-pill" data-tip="Patterns|What Voyage notices across your library: twins, look-alikes that mean different things, one idea drawn two ways, and themes with gaps. Compares the vectors your assets already have: no new embeddings."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 3.8L17.4 8.4l-3.8 1.6L12 13.8l-1.6-3.8L6.6 8.4l3.8-1.6z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg> Patterns</button><button type="button" id="browse" class="link-button">Show all</button></span>
+        <span class="library-actions">
+          <button type="button" id="catalog-open" class="pill catalog-pill" data-tip="Pre-baked starter assets|Browse ready-made characters, props, and backdrops and import them straight into your library."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg> Starter assets</button>
+          <button type="button" id="patterns-open" class="pill ai-pill" data-tip="Patterns|What Voyage notices across your library: twins, look-alikes that mean different things, one idea drawn two ways, and themes with gaps. Compares the vectors your assets already have: no new embeddings."><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 3.8L17.4 8.4l-3.8 1.6L12 13.8l-1.6-3.8L6.6 8.4l3.8-1.6z"/><path d="M18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg> Patterns</button>
+          <button type="button" id="select-toggle" class="pill" aria-pressed="false" data-tip="Organize or clear|Select assets to re-type, tag, delete, or clear your library.">Organize</button>
+          <button type="button" id="browse" class="link-button">Show all</button>
+        </span>
       </div>
       <form id="search-form" class="search-bar" role="search">
         <svg class="search-leading" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
@@ -114,7 +120,35 @@
       </form>
       <div class="library-controls">
         <div id="search-hints" class="search-hints" role="group" aria-label="Try a search"></div>
-        <div id="asset-filters" class="filters asset-filters" role="group" aria-label="Filter assets by how they were made"></div>
+        <div id="asset-filters" class="filters asset-filters" role="group" aria-label="Filter assets"></div>
+      </div>
+      <div id="type-bar" class="type-bar" role="group" aria-label="Filter by type and sort">
+        <div id="type-filters" class="type-filters"></div>
+        <label class="sort-control"><span>Sort</span>
+          <select id="library-sort" aria-label="Sort assets">
+            <option value="recent">Newest first</option>
+            <option value="name">Name A&ndash;Z</option>
+            <option value="hand">Most by hand</option>
+            <option value="versions">Most versions</option>
+          </select>
+        </label>
+      </div>
+      <div id="bulk-bar" class="bulk-bar" hidden>
+        <span id="bulk-count" class="bulk-count">0 selected</span>
+        <button type="button" id="bulk-all" class="mini">Select all</button>
+        <select id="bulk-type" class="bulk-select" aria-label="Change type for selected">
+          <option value="">Move to type&hellip;</option>
+          <option value="character">Character</option>
+          <option value="prop">Prop</option>
+          <option value="environment">Backdrop</option>
+          <option value="fx">Effect</option>
+          <option value="other">Other</option>
+        </select>
+        <input id="bulk-tag" class="bulk-tag" maxlength="30" placeholder="Add tag&hellip;" aria-label="Tag to add to selected">
+        <button type="button" id="bulk-apply" class="mini primary-mini">Apply</button>
+        <button type="button" id="bulk-delete" class="mini danger-mini" disabled>Delete selected</button>
+        <button type="button" id="clear-library" class="mini danger-outline">Clear library</button>
+        <button type="button" id="bulk-done" class="mini">Done</button>
       </div>
       <div id="lenses" class="lenses" role="tablist" aria-label="Seen from which perspective" hidden></div>
       <p id="library-status" class="status" role="status" aria-live="polite">Loading...</p>
@@ -308,9 +342,25 @@
             <button type="button" id="ap-place" class="mini" data-tip="Place|Drops it onto your canvas as a layer that remembers this asset: build a line-up or a new asset from parts.">Place</button>
             <button type="button" id="ap-vary" data-online class="mini ai-mini" data-tip="Variations|Plan lookalikes from it. AI edits its strokes; you keep and finish them.">Variations</button>
             <button type="button" id="ap-breakdown" class="mini" data-tip="Breakdown|Its layers, who made which strokes, a stroke-by-stroke replay, and its full history.">Breakdown</button>
+            <button type="button" id="ap-organize" data-online class="mini" data-tip="Organize|Rename, change type, edit description or tags without creating a new drawing version.">Edit details</button>
+            <button type="button" id="ap-delete" data-online class="mini danger-outline" data-tip="Delete|Permanently remove this asset and its saved versions.">Delete</button>
           </p></div>
         <button type="button" id="ap-close" class="close" aria-label="Close">&times;</button>
       </div>
+      <form id="ap-meta-form" class="ap-meta-form" hidden>
+        <div class="ap-meta-grid">
+          <div><label for="ap-meta-name">Name</label><input id="ap-meta-name" maxlength="80" required></div>
+          <div><label for="ap-meta-type">Type</label><select id="ap-meta-type"><option value="character">Character</option><option value="prop">Prop</option><option value="environment">Backdrop</option><option value="fx">Effect</option><option value="other">Other</option></select></div>
+        </div>
+        <label for="ap-meta-desc">Description</label>
+        <textarea id="ap-meta-desc" rows="2" maxlength="2000" placeholder="What is it?"></textarea>
+        <label for="ap-meta-tags">Tags <small>(comma-separated)</small></label>
+        <input id="ap-meta-tags" maxlength="360" placeholder="fox, woodland, character">
+        <div class="ap-meta-actions">
+          <button type="submit" id="ap-meta-save" class="pill primary">Save details</button>
+          <button type="button" id="ap-meta-cancel" class="pill ghost">Cancel</button>
+        </div>
+      </form>
       <p id="ap-status" class="status" role="status" aria-live="polite"></p>
       <section class="wu-group" aria-labelledby="ap-sparks-title">
         <div class="wu-group-head"><h3 id="ap-sparks-title">Sparks <span id="ap-sparks-count"></span></h3></div>
@@ -358,6 +408,32 @@
     <dialog id="starters-sheet" class="sheet" aria-labelledby="starters-title">
       <div class="sheet-head"><div><p class="eyebrow">Starters</p><h2 id="starters-title">Skip the blank page</h2><p class="muted">Every starter is plain, editable layers with an empty &ldquo;Draw here&rdquo; on top. Starter strokes are marked as kit, never as your hand.</p></div><button type="button" id="starters-close" class="close" aria-label="Close">&times;</button></div>
       <div id="starters-grid" class="starters-grid"></div>
+    </dialog>
+
+    <dialog id="catalog" class="sheet catalog-sheet" aria-labelledby="cat-title">
+      <div class="sheet-head">
+        <div>
+          <p class="eyebrow">Pre-baked starter assets</p>
+          <h2 id="cat-title">Hit the ground running</h2>
+          <p class="muted">Layered characters, props, effects, and backdrops built in. Try any on the canvas right away, or import them into your library so Voyage embeds them four ways.</p>
+        </div>
+        <button type="button" id="cat-close" class="close" aria-label="Close">&times;</button>
+      </div>
+      <div class="cat-toolbar">
+        <div id="cat-filters" class="type-filters" role="group" aria-label="Filter starter assets by type"></div>
+        <button type="button" id="cat-import-all" class="pill primary">Import all into library</button>
+      </div>
+      <p id="cat-status" class="status" role="status" aria-live="polite"></p>
+      <div id="cat-grid" class="cat-grid"></div>
+    </dialog>
+
+    <dialog id="confirm-sheet" class="confirm-sheet" aria-labelledby="cf-title">
+      <h3 id="cf-title">Confirm</h3>
+      <p id="cf-body" class="muted"></p>
+      <div class="confirm-actions">
+        <button type="button" id="cf-cancel" class="pill">Cancel</button>
+        <button type="button" id="cf-ok" class="pill danger">Delete</button>
+      </div>
     </dialog>
 
     <dialog id="variations" class="sheet" aria-labelledby="var-title">

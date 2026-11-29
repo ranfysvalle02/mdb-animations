@@ -34,9 +34,11 @@ from backend import ingest
 from backend.assets import asset_summary, name_from_file, pixel_signature
 from backend.library import RASTERS, Library, LibraryError, ink_crop
 from backend.models import (
-    ASSET_TYPES, MAX_LAYERS, RASTER_ID, Asset, AssetSearch, HistoryEvent, IdeaRequest, ImportSource, Layer, LayersRequest, MomentRequest,
+    ASSET_TYPES, MAX_LAYERS, RASTER_ID, Asset, AssetMetadataUpdate, AssetSearch, BulkDeleteRequest, BulkOrganizeRequest,
+    CatalogImportRequest, HistoryEvent, IdeaRequest, ImportSource, Layer, LayersRequest, MomentRequest,
     ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
 )
+from backend.prebaked import PREBAKED, PREBAKED_BY_SLUG, prebaked_png, prebaked_summary
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY = 2 * 1024 * 1024
@@ -113,8 +115,9 @@ EMBED_BUDGET = Budget("embeds", "saves and searches", int(os.environ.get("INKLIN
 _ID = r"[0-9a-fA-F-]{36}"
 METERED = [
     (AI_BUDGET, "POST", re.compile(r"/api/(sparks/(idea|reference|moment|sketch|refine)|describe|assets/" + _ID + r"/variations(/plan)?)")),
-    (EMBED_BUDGET, "POST", re.compile(r"/api/(assets|assets/similar|assets/search|import)")),
+    (EMBED_BUDGET, "POST", re.compile(r"/api/(assets|assets/similar|assets/search|assets/bulk-organize|catalog/import|import)")),
     (EMBED_BUDGET, "PUT", re.compile(r"/api/assets/" + _ID)),
+    (EMBED_BUDGET, "PATCH", re.compile(r"/api/assets/" + _ID)),
 ]
 QUERY_SEARCH = re.compile(r"/api/assets")  # vector search only when there's a ?q=
 
@@ -360,6 +363,50 @@ async def add_starter(request: Request) -> dict:
     mine = assets(request)
     added = await run_in_threadpool(mine.add_starter, DEMO_OWNER)
     return {"added": added, "library": await run_in_threadpool(mine.counts)}
+
+
+@app.delete("/api/library")
+async def clear_library(request: Request) -> dict:
+    """Clear every asset, version, spark, and raster from your personal library."""
+    mine = assets(request)
+    removed = await run_in_threadpool(mine.clear_library)
+    return {"removed": removed, "library": await run_in_threadpool(mine.counts)}
+
+
+@app.get("/api/catalog")
+def list_catalog(request: Request) -> dict:
+    """Pre-baked starter assets ready to preview, remix on canvas, or import into your personal library."""
+    imported = assets(request).imported_catalog()
+    return {"items": [prebaked_summary(item, imported_id=imported.get(item["slug"])) for item in PREBAKED]}
+
+
+@app.get("/api/catalog/{slug}")
+def get_catalog_item(slug: str = Path_(pattern=r"^[a-z0-9-]+$")) -> dict:
+    """Full layered definition of a pre-baked asset so artists can open or remix it directly on canvas."""
+    item = PREBAKED_BY_SLUG.get(slug)
+    if item is None:
+        raise HTTPException(404, "Starter asset not found.")
+    return item
+
+
+@app.get("/api/catalog/{slug}/image")
+def get_catalog_image(slug: str = Path_(pattern=r"^[a-z0-9-]+$")) -> Response:
+    png = prebaked_png(slug)
+    if png is None:
+        raise HTTPException(404, "Starter asset not found.")
+    return Response(png, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.post("/api/catalog/import")
+async def import_catalog(request: Request) -> dict:
+    """Import one or more pre-baked starter assets into your library (embedded four ways by Voyage)."""
+    body = await read_json(request, CatalogImportRequest)
+    items = PREBAKED if body.all else [PREBAKED_BY_SLUG[s] for s in dict.fromkeys(body.slugs) if s in PREBAKED_BY_SLUG]
+    if not items:
+        raise HTTPException(404, "No matching starter assets found.")
+    mine = assets(request)
+    imported = await run_in_threadpool(mine.import_prebaked, items)
+    return {"imported": imported, "library": await run_in_threadpool(mine.counts)}
 
 
 async def auto_describe(request: Request, doc, title: str):
@@ -659,6 +706,31 @@ async def draw_variation(request: Request, asset_id: UUID) -> dict:
     brief = await read_json(request, VariationRequest)
     asset = find_asset(request, asset_id)
     return await run_in_threadpool(request.app.state.ai.variation, asset, brief)
+
+
+@app.patch("/api/assets/{asset_id}")
+async def patch_asset_metadata(request: Request, asset_id: UUID) -> dict:
+    """Rename, re-type, describe, or re-tag an asset without creating a new drawing version."""
+    patch = await read_json(request, AssetMetadataUpdate)
+    return await run_in_threadpool(assets(request).update_metadata, str(asset_id), patch)
+
+
+@app.post("/api/assets/bulk-delete")
+async def bulk_delete_assets(request: Request) -> dict:
+    """Delete multiple selected assets and their saved versions."""
+    body = await read_json(request, BulkDeleteRequest)
+    mine = assets(request)
+    deleted = await run_in_threadpool(mine.delete_many, body.ids)
+    return {"deleted": deleted, "library": await run_in_threadpool(mine.counts)}
+
+
+@app.post("/api/assets/bulk-organize")
+async def bulk_organize_assets(request: Request) -> dict:
+    """Update type or add tags across multiple selected assets."""
+    body = await read_json(request, BulkOrganizeRequest)
+    mine = assets(request)
+    updated = await run_in_threadpool(lambda: mine.organize_many(body.ids, asset_type=body.type, add_tags=body.add_tags))
+    return {"updated": updated}
 
 
 @app.delete("/api/assets/{asset_id}", status_code=204)

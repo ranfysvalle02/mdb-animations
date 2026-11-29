@@ -3169,21 +3169,198 @@
     button.addEventListener('click', run);
     return button;
   }
-  // Where a hit ranked in each view: "Whole #1 · Look #3" says why it's here.
+  // Visual similarity meter + exact numeric score (shown on single-view hits and as top match on blended hits).
+  function scoreMeter(score, label = 'similarity', rrf = null) {
+    const pct = Math.round(score * 100);
+    const strong = score >= 0.8;
+    const wrap = el('span', `score-meter ${strong ? 'strong' : ''}`);
+    wrap.dataset.tip = rrf != null
+      ? `Top similarity ${score.toFixed(3)} (${pct}%) \u00b7 RRF ${rrf.toFixed(4)}|Highest cosine similarity across the four Voyage views, fused by reciprocal rank.`
+      : `Similarity ${score.toFixed(3)} (${pct}%)|Cosine similarity in this Voyage view (0 to 1).`;
+    const track = el('span', 'score-meter-track');
+    const fill = el('span', 'score-meter-fill');
+    fill.style.width = `${Math.max(8, Math.min(100, (score - 0.35) / 0.65 * 100))}%`;
+    track.append(fill);
+    const val = el('span', 'score-meter-val', `${score.toFixed(2)} ${label}`);
+    wrap.append(track, val);
+    return wrap;
+  }
+  // Where a hit ranked AND scored in each view: "Whole #1 · 0.91".
   function rankBadges(item) {
     if (!item.ranks) return null;
+    const wrap = el('div', 'rank-summary');
+    const scores = Object.values(item.scores || {});
+    if (scores.length) wrap.append(scoreMeter(Math.max(...scores), 'top match', item.rrf ?? null));
     const row = el('span', 'rank-badges');
     for (const lens of LENSES.slice(1)) {
       const rank = item.ranks[lens.id];
-      const badge = el('span', `rank-badge${rank ? '' : ' miss'}`, `${lens.short} ${rank ? `#${rank}` : '\u2013'}`);
-      badge.dataset.tip = rank ? `${lens.name}: #${rank}|Similarity ${item.scores[lens.id].toFixed(3)} in the ${lens.name.toLowerCase()} view.`
+      const sc = item.scores?.[lens.id];
+      const text = rank ? `${lens.short} #${rank} \u00b7 ${sc != null ? sc.toFixed(2) : ''}`.replace(/ \u00b7 $/, '') : `${lens.short} \u2013`;
+      const badge = el('span', `rank-badge${rank ? '' : ' miss'}`, text);
+      badge.dataset.tip = rank ? `${lens.name}: #${rank} (score ${sc.toFixed(3)})|Cosine similarity in the ${lens.name.toLowerCase()} view.`
         : `${lens.name}|Not near the top in this view.`;
       row.append(badge);
     }
-    return row;
+    wrap.append(row);
+    return wrap;
   }
+  // Clean confirmation modal (replaces native confirm() for delete / clear actions).
+  let confirmResolver = null;
+  function confirmAction({ title, body, okLabel = 'Delete', danger = true }) {
+    $('cf-title').textContent = title;
+    $('cf-body').textContent = body;
+    $('cf-ok').textContent = okLabel;
+    $('cf-ok').className = danger ? 'pill danger' : 'pill primary';
+    $('confirm-sheet').showModal();
+    return new Promise(resolve => { confirmResolver = resolve; });
+  }
+  $('cf-cancel').addEventListener('click', () => { $('confirm-sheet').close(); confirmResolver?.(false); confirmResolver = null; });
+  $('cf-ok').addEventListener('click', () => { $('confirm-sheet').close(); confirmResolver?.(true); confirmResolver = null; });
+  $('confirm-sheet').addEventListener('cancel', () => { confirmResolver?.(false); confirmResolver = null; });
+  $('confirm-sheet').addEventListener('click', e => { if (e.target === $('confirm-sheet')) { $('confirm-sheet').close(); confirmResolver?.(false); confirmResolver = null; } });
+
+  // Library selection & organize state
+  let selecting = false;
+  const selectedIds = new Set();
+  let visibleItems = [];
+  let assetTypeFilter = '';
+  let librarySort = 'recent';
+
+  function syncBulkBar() {
+    $('select-toggle').setAttribute('aria-pressed', String(selecting));
+    $('select-toggle').textContent = selecting ? 'Done' : 'Organize';
+    $('bulk-bar').hidden = !selecting;
+    $('results').classList.toggle('selecting', selecting);
+    if (!selecting) return;
+    const count = selectedIds.size;
+    $('bulk-count').textContent = `${count} selected`;
+    $('bulk-delete').disabled = count === 0;
+    $('bulk-all').textContent = visibleItems.length && visibleItems.every(i => selectedIds.has(i.id)) ? 'Deselect all' : 'Select all';
+  }
+  function toggleSelectItem(id) {
+    if (selectedIds.has(id)) selectedIds.delete(id);
+    else selectedIds.add(id);
+    document.querySelectorAll(`.asset-card[data-id="${id}"]`).forEach(card => {
+      const on = selectedIds.has(id);
+      card.classList.toggle('is-selected', on);
+      const box = card.querySelector('.card-check');
+      if (box) box.setAttribute('aria-checked', String(on));
+    });
+    syncBulkBar();
+  }
+  async function deleteSingleAsset(item) {
+    const ok = await confirmAction({
+      title: `Delete "${item.name}"?`,
+      body: `This permanently removes "${item.name}" and all ${plural(item.version || 1, 'saved version')} from your library.`,
+      okLabel: 'Delete asset',
+    });
+    if (!ok) return false;
+    try {
+      await api(`/api/assets/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      selectedIds.delete(item.id);
+      if (editing?.id === item.id) { editing = null; renderSaveKind(); }
+      if (account?.library) { account.library.assets = Math.max(0, (account.library.assets || 1) - 1); renderAccount(); }
+      await loadGallery(currentQuery);
+      message('library-status', `Deleted "${item.name}".`);
+      return true;
+    } catch (error) {
+      message('library-status', error.message, true);
+      return false;
+    }
+  }
+  $('select-toggle').addEventListener('click', () => {
+    selecting = !selecting;
+    if (!selecting) selectedIds.clear();
+    syncBulkBar();
+  });
+  $('bulk-done').addEventListener('click', () => { selecting = false; selectedIds.clear(); syncBulkBar(); });
+  $('bulk-all').addEventListener('click', () => {
+    const allOn = visibleItems.length && visibleItems.every(i => selectedIds.has(i.id));
+    if (allOn) selectedIds.clear();
+    else visibleItems.forEach(i => selectedIds.add(i.id));
+    document.querySelectorAll('.asset-card').forEach(card => {
+      const on = selectedIds.has(card.dataset.id);
+      card.classList.toggle('is-selected', on);
+      const box = card.querySelector('.card-check');
+      if (box) box.setAttribute('aria-checked', String(on));
+    });
+    syncBulkBar();
+  });
+  $('bulk-apply').addEventListener('click', async () => {
+    const ids = [...selectedIds];
+    const type = $('bulk-type').value || null;
+    const rawTag = $('bulk-tag').value.trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!ids.length) { message('library-status', 'Select at least one asset first.', true); return; }
+    if (!type && !rawTag) { message('library-status', 'Choose a type or enter a tag to apply.', true); return; }
+    if (rawTag && !TAG_PATTERN.test(rawTag)) { message('library-status', 'Tags are up to 30 letters, numbers, spaces, or hyphens.', true); return; }
+    $('bulk-apply').disabled = true;
+    try {
+      const res = await postJSON('/api/assets/bulk-organize', JSON.stringify({ ids, ...(type ? { type } : {}), ...(rawTag ? { add_tags: [rawTag] } : {}) }));
+      $('bulk-type').value = '';
+      $('bulk-tag').value = '';
+      await loadGallery(currentQuery);
+      message('library-status', `Updated ${plural(res.updated, 'asset')}.`);
+    } catch (error) {
+      message('library-status', error.message, true);
+    } finally {
+      $('bulk-apply').disabled = false;
+    }
+  });
+  $('bulk-delete').addEventListener('click', async () => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const ok = await confirmAction({
+      title: `Delete ${plural(ids.length, 'selected asset')}?`,
+      body: 'Their saved versions and sparks will be permanently removed from your library.',
+      okLabel: `Delete ${ids.length}`,
+    });
+    if (!ok) return;
+    try {
+      const res = await postJSON('/api/assets/bulk-delete', JSON.stringify({ ids }));
+      selectedIds.clear();
+      if (account && res.library) { account.library = res.library; renderAccount(); }
+      await loadGallery(currentQuery);
+      syncBulkBar();
+      message('library-status', `Deleted ${plural(res.deleted, 'asset')}.`);
+    } catch (error) {
+      message('library-status', error.message, true);
+    }
+  });
+  $('clear-library').addEventListener('click', async () => {
+    const count = account?.library?.assets || visibleItems.length;
+    const ok = await confirmAction({
+      title: 'Clear your entire library?',
+      body: `This deletes all ${count ? `${count} ` : ''}assets, saved versions, and sparks from your account. You can import pre-baked starter assets anytime.`,
+      okLabel: 'Clear library',
+    });
+    if (!ok) return;
+    try {
+      const res = await api('/api/library', { method: 'DELETE' });
+      selectedIds.clear();
+      selecting = false;
+      found = null;
+      lastSearch = null;
+      if (account && res.library) { account.library = res.library; renderAccount(); }
+      renderLenses();
+      await loadGallery('');
+      syncBulkBar();
+      message('library-status', 'Library cleared. Import pre-baked starter assets or draw something new anytime.');
+    } catch (error) {
+      message('library-status', error.message, true);
+    }
+  });
+
   function assetCard(item) {
-    const card = el('div', 'card asset-card');
+    const card = el('div', `card asset-card${selectedIds.has(item.id) ? ' is-selected' : ''}`);
+    card.dataset.id = item.id;
+    const check = el('button', 'card-check');
+    check.type = 'button';
+    check.setAttribute('role', 'checkbox');
+    check.setAttribute('aria-checked', String(selectedIds.has(item.id)));
+    check.setAttribute('aria-label', `Select ${item.name}`);
+    check.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>';
+    check.addEventListener('click', event => { event.stopPropagation(); toggleSelectItem(item.id); });
+
     const text = el('span', 'card-text');
     const titleRow = el('strong', '');
     titleRow.append(el('span', 'card-title', item.name), el('span', 'card-meta-pill', `${typeLabel(item.type)} \u00b7 v${item.version}`));
@@ -3196,13 +3373,18 @@
     }
     const badges = rankBadges(item);
     if (badges) text.append(badges);
-    else if (item.score != null) text.append(el('small', 'score-line', `similarity ${item.score.toFixed(2)}`));
+    else if (item.score != null) text.append(scoreMeter(item.score));
     const actions = el('div', 'card-actions');
+    const delBtn = actionButton('', 'icon-mini danger-mini', `Delete|Remove "${item.name}" from your library.`, () => deleteSingleAsset(item));
+    delBtn.setAttribute('aria-label', `Delete ${item.name}`);
+    delBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>';
     actions.append(
       actionButton('Export', 'primary-mini', 'Export|SVG, PSD, OpenRaster, PNG, or a ZIP of all of them.', () => openExport(item)),
       actionButton('Similar', '', 'Similar|Its own four vectors are the query: no new embedding.', () => findSimilar(item)),
-      actionButton('Open', '', 'Open|Its page: description, tags, look-alikes from four perspectives, family, and versions.', () => openAssetPage(item)));
-    const thumb = thumbButton(item, `Open ${item.name}`, () => openAssetPage(item));
+      actionButton('Open', '', 'Open|Its page: description, tags, organize, look-alikes, family, and versions.', () => openAssetPage(item)),
+      delBtn);
+    const thumb = thumbButton(item, `Open ${item.name}`, () => (selecting ? toggleSelectItem(item.id) : openAssetPage(item)));
+    thumb.append(check);
     thumb.draggable = true;
     thumb.addEventListener('dragstart', event => {
       event.dataTransfer.setData('application/x-inkling-asset', JSON.stringify({ id: item.id, name: item.name }));
@@ -3211,15 +3393,41 @@
     card.append(thumb, text, actions);
     return card;
   }
+  function sortItems(items) {
+    if (found || librarySort === 'recent') return items;
+    const copy = items.slice();
+    if (librarySort === 'name') copy.sort((a, b) => a.name.localeCompare(b.name));
+    else if (librarySort === 'hand') copy.sort((a, b) => (b.stats?.hand_share ?? 1) - (a.stats?.hand_share ?? 1));
+    else if (librarySort === 'versions') copy.sort((a, b) => (b.version || 1) - (a.version || 1));
+    return copy;
+  }
   function renderResults(items, { query = '', filterText = '', status = null } = {}) {
-    const cards = items.map(assetCard);
+    const ordered = sortItems(items);
+    visibleItems = ordered;
+    const cards = ordered.map(assetCard);
     cards.forEach((card, i) => card.style.setProperty('--i', Math.min(i, 12)));
     if (!cards.length) {
-      cards.push(el('div', 'empty', query || filterText ? 'No matches. Try other words, another sketch, or another view; or give new saves a moment.'
-        : 'Nothing here yet. Draw something and save it: AI describes and tags it, and Voyage embeds it four ways, so you can find it from any angle.'));
+      const box = el('div', 'empty');
+      box.append(el('p', '', query || filterText
+        ? 'No matches. Try other words, another filter, another sketch, or another view.'
+        : 'Your library is empty. Import pre-baked starter assets to hit the ground running, or draw something new.'));
+      if (!query && !filterText) {
+        const row = el('div', 'empty-actions');
+        const browseCat = el('button', 'pill primary', 'Browse pre-baked assets');
+        browseCat.type = 'button';
+        browseCat.id = 'empty-catalog-btn';
+        browseCat.addEventListener('click', openCatalog);
+        const startNew = el('button', 'pill', '+ Draw new asset');
+        startNew.type = 'button';
+        startNew.addEventListener('click', () => newCanvas('asset'));
+        row.append(browseCat, startNew);
+        box.append(row);
+      }
+      cards.push(box);
     }
     $('results').replaceChildren(...cards);
-    message('library-status', status ?? `${items.length} asset${items.length === 1 ? '' : 's'}${filterText}, latest first. Search by words, a sketch, or a picture.`);
+    syncBulkBar();
+    message('library-status', status ?? `${ordered.length} asset${ordered.length === 1 ? '' : 's'}${filterText}. Search by words, a sketch, or a picture.`);
   }
   // The receipt under results: what it cost, and how long it took. Search, demystified.
   function timingNote(timing) {
@@ -3269,8 +3477,22 @@
     });
     $('asset-filters').replaceChildren(hand, ...dots);
   }
-  const filterText = () => (handOnly ? ', mostly by hand' : '') + (assetColor ? `, with ${assetColor}` : '');
-  const searchFilters = () => ({ ...(handOnly ? { hand_min: 0.8 } : {}), ...(assetColor ? { color: assetColor } : {}) });
+  const filterText = () => (assetTypeFilter ? `, ${typeLabel(assetTypeFilter).toLowerCase()}s` : '') + (handOnly ? ', mostly by hand' : '') + (assetColor ? `, with ${assetColor}` : '');
+  const searchFilters = () => ({ ...(assetTypeFilter ? { type: assetTypeFilter } : {}), ...(handOnly ? { hand_min: 0.8 } : {}), ...(assetColor ? { color: assetColor } : {}) });
+  const TYPE_FILTERS = [['', 'All'], ['character', 'Characters'], ['prop', 'Props'], ['environment', 'Backdrops'], ['fx', 'Effects'], ['other', 'Other']];
+  function renderTypeFilters() {
+    $('type-filters').replaceChildren(...TYPE_FILTERS.map(([val, label]) => {
+      const btn = el('button', 'filter-chip', label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(assetTypeFilter === val));
+      btn.addEventListener('click', () => { assetTypeFilter = val; renderTypeFilters(); rerunSearch(); });
+      return btn;
+    }));
+  }
+  $('library-sort').addEventListener('change', () => {
+    librarySort = $('library-sort').value;
+    if (!found) renderResults(visibleItems, { filterText: filterText() });
+  });
   function renderLenses() {
     $('lenses').hidden = !found;
     if (!found) { $('lenses').replaceChildren(); return; }
@@ -3293,6 +3515,7 @@
     const controller = new AbortController();
     galleryRequest = controller;
     const params = new URLSearchParams();
+    if (assetTypeFilter) params.set('type', assetTypeFilter);
     if (handOnly) params.set('hand_min', '0.8');
     if (assetColor) params.set('color', assetColor);
     message('library-status', 'Opening your assets...');
@@ -3377,7 +3600,16 @@
     const query = words();
     if (query) loadGallery(query);
   });
-  $('browse').addEventListener('click', () => resetLibrarySearch());
+  $('browse').addEventListener('click', () => {
+    assetTypeFilter = '';
+    handOnly = false;
+    assetColor = '';
+    librarySort = 'recent';
+    $('library-sort').value = 'recent';
+    renderTypeFilters();
+    renderAssetFilters();
+    resetLibrarySearch();
+  });
 
   // ---------------------------------------------------------------- the asset page
   // What it is (described and tagged by AI on save), what you can do with it, and its look-alikes from four
@@ -3396,11 +3628,59 @@
   }
   function openAssetPage(item) {
     pageAsset = item;
+    $('ap-meta-form').hidden = true;
     renderAssetHead(item);
     $('ap-thumb').src = item.image_url || `/api/assets/${encodeURIComponent(item.id)}/image`;
     if (!$('asset-page').open) $('asset-page').showModal();
     loadAssetPage();
   }
+  $('ap-organize').addEventListener('click', () => {
+    if (!pageAsset) return;
+    const form = $('ap-meta-form');
+    form.hidden = !form.hidden;
+    if (!form.hidden) {
+      $('ap-meta-name').value = pageAsset.name || '';
+      $('ap-meta-type').value = pageAsset.type || 'prop';
+      $('ap-meta-desc').value = pageAsset.description || '';
+      $('ap-meta-tags').value = (pageAsset.tags || []).join(', ');
+      $('ap-meta-name').focus();
+    }
+  });
+  $('ap-meta-cancel').addEventListener('click', () => { $('ap-meta-form').hidden = true; });
+  $('ap-meta-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!pageAsset) return;
+    const name = $('ap-meta-name').value.trim();
+    if (!name) { $('ap-meta-name').focus(); return; }
+    const parsedTags = $('ap-meta-tags').value.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+    for (const t of parsedTags) {
+      if (!TAG_PATTERN.test(t)) { message('ap-status', `Invalid tag "${t}": use up to 30 letters, numbers, spaces, or hyphens.`, true); return; }
+    }
+    $('ap-meta-save').disabled = true;
+    message('ap-status', 'Saving details & updating Voyage search vectors\u2026');
+    try {
+      const updated = await api(`/api/assets/${encodeURIComponent(pageAsset.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, type: $('ap-meta-type').value, description: $('ap-meta-desc').value.trim(), tags: parsedTags }),
+      });
+      pageAsset = { ...pageAsset, ...updated };
+      renderAssetHead(pageAsset);
+      $('ap-meta-form').hidden = true;
+      message('ap-status', 'Details saved.');
+      loadGallery(currentQuery);
+    } catch (error) {
+      message('ap-status', error.message, true);
+    } finally {
+      $('ap-meta-save').disabled = false;
+    }
+  });
+  $('ap-delete').addEventListener('click', async () => {
+    if (!pageAsset) return;
+    const target = pageAsset;
+    $('asset-page').close();
+    await deleteSingleAsset(target);
+  });
   $('ap-export').addEventListener('click', closeAssetPage(item => openExport(item)));
   $('ap-edit').addEventListener('click', closeAssetPage(item => openAsset(item.id)));
   $('ap-refine').addEventListener('click', closeAssetPage(item => refineAsset(item)));
@@ -3440,7 +3720,7 @@
     if (note) text.append(el('p', 'why', note));
     const badges = rankBadges(item);
     if (badges) text.append(badges);
-    else if (item.score != null) text.append(meter(item.score));
+    else if (item.score != null) text.append(scoreMeter(item.score));
     const actions = el('div', 'wu-actions');
     actions.append(actionButton('Open', 'where-mini', `Open ${item.name}|Its page.`, go),
       actionButton('Edit', '', null, () => { $('asset-page').close(); openAsset(item.id); }));
@@ -3785,7 +4065,10 @@
     return card;
   }
   function assetResult(item) {
-    return finderCard({ image: item.image_url, title: item.name, meta: item.description || typeLabel(item.type), extra: rankBadges(item),
+    const scores = item.scores ? Object.values(item.scores) : [];
+    const top = scores.length ? Math.max(...scores) : item.score;
+    const badge = top != null ? `${Math.round(top * 100)}%` : '';
+    return finderCard({ image: item.image_url, title: item.name, meta: item.description || typeLabel(item.type), badge, extra: rankBadges(item),
       actions: [['Open', finderAct(() => openAssetPage(item))], ['Place', finderAct(() => { showTop(); startPlacing(item); })],
         ['Similar', () => finderSimilar(item)], ['Export', finderAct(() => openExport(item))]] });
   }
@@ -3885,15 +4168,131 @@
     if (button) { button.disabled = true; button.textContent = 'Adding\u2026'; }
     try {
       const result = await api('/api/library/starter', { method: 'POST' });
-      if (account) { account.library = result.library; renderAccount(); }
+      let addedCount = result.added?.assets || 0;
+      let lib = result.library;
+      if (!addedCount) {
+        const cat = await postJSON('/api/catalog/import', JSON.stringify({ all: true }));
+        addedCount = cat.imported?.length || 0;
+        lib = cat.library || lib;
+      }
+      if (account && lib) { account.library = lib; renderAccount(); }
       loadGallery(currentQuery);
       if ($('finder').open && !$('finder-q').value.trim()) renderFinderHome();
-      return result.added.assets;
+      return addedCount;
     } catch (error) {
       if (button) { button.disabled = false; button.textContent = error.message; }
       return 0;
     }
   }
+
+  // ---------------------------------------------------------------- pre-baked starter assets catalog
+  let catalogItems = [];
+  let catalogType = '';
+  function renderCatalog() {
+    $('cat-filters').replaceChildren(...TYPE_FILTERS.map(([val, label]) => {
+      const btn = el('button', 'filter-chip', label);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(catalogType === val));
+      btn.addEventListener('click', () => { catalogType = val; renderCatalog(); });
+      return btn;
+    }));
+    const shown = catalogType ? catalogItems.filter(i => i.type === catalogType) : catalogItems;
+    $('cat-import-all').disabled = !catalogItems.some(i => !i.imported_id);
+    $('cat-grid').replaceChildren(...shown.map((item, idx) => {
+      const card = el('article', 'card cat-card');
+      card.style.setProperty('--i', Math.min(idx, 12));
+      const thumb = el('div', 'thumb-button');
+      const img = el('img');
+      img.src = item.image_url;
+      img.alt = '';
+      img.loading = 'lazy';
+      thumb.append(img);
+      const text = el('div', 'card-text');
+      const titleRow = el('strong', '');
+      titleRow.append(el('span', 'card-title', item.name), el('span', 'card-meta-pill', `${typeLabel(item.type)} \u00b7 ${plural(item.layer_count, 'layer')}`));
+      text.append(titleRow, el('small', 'asset-card-about', item.description));
+      if (item.tags?.length) {
+        const tagRow = el('span', 'asset-card-tags');
+        item.tags.slice(0, 4).forEach(tag => tagRow.append(el('span', 'asset-card-tag', tag)));
+        text.append(tagRow);
+      }
+      const actions = el('div', 'card-actions');
+      const tryBtn = actionButton('Try on canvas', '', 'Open on canvas|Load its editable layers onto the drawing canvas right now.', () => tryCatalogAsset(item));
+      if (item.imported_id) {
+        const openBtn = actionButton('In library \u00b7 Open', 'primary-mini', null, () => {
+          $('catalog').close();
+          openAssetPage({ id: item.imported_id, name: item.name, type: item.type, description: item.description, tags: item.tags, version: 1 });
+        });
+        actions.append(openBtn, tryBtn);
+      } else {
+        const impBtn = actionButton('Import to library', 'primary-mini', 'Import|Add to your personal library and embed four ways with Voyage.', async () => {
+          impBtn.disabled = true;
+          impBtn.textContent = 'Importing\u2026';
+          await importCatalogSlugs([item.slug], item.name);
+        });
+        actions.append(impBtn, tryBtn);
+      }
+      card.append(thumb, text, actions);
+      return card;
+    }));
+  }
+  async function openCatalog() {
+    if (offline) { flashTray(OFFLINE_NOTE, true); return; }
+    if (!$('catalog').open) $('catalog').showModal();
+    $('cat-grid').replaceChildren();
+    message('cat-status', 'Loading pre-baked starter assets\u2026');
+    try {
+      const data = await api('/api/catalog');
+      catalogItems = data.items || [];
+      renderCatalog();
+      const remaining = catalogItems.filter(i => !i.imported_id).length;
+      message('cat-status', remaining
+        ? `${catalogItems.length} pre-baked assets ready. Import any of them or remix them straight on the canvas.`
+        : 'All pre-baked starter assets are in your library.');
+    } catch (error) {
+      message('cat-status', error.message, true);
+    }
+  }
+  async function importCatalogSlugs(slugs, label = null) {
+    message('cat-status', label ? `Importing "${label}" and embedding four ways\u2026` : 'Importing starter pack into your library\u2026');
+    try {
+      const res = await postJSON('/api/catalog/import', JSON.stringify(slugs ? { slugs } : { all: true }));
+      const byName = new Map((res.imported || []).map(a => [a.name, a.id]));
+      catalogItems = catalogItems.map(item => (byName.has(item.name) ? { ...item, imported_id: byName.get(item.name) } : item));
+      if (account && res.library) { account.library = res.library; renderAccount(); }
+      renderCatalog();
+      await loadGallery(currentQuery);
+      message('cat-status', `Imported ${plural(res.imported?.length || 0, 'asset')} into your library, ready for 4-way search & export.`);
+    } catch (error) {
+      renderCatalog();
+      message('cat-status', error.message, true);
+    }
+  }
+  async function tryCatalogAsset(item) {
+    try {
+      const full = await api(`/api/catalog/${encodeURIComponent(item.slug)}`);
+      $('catalog').close();
+      const stack = full.layers.map(layer => newLayer(layer.name, {
+        visible: layer.visible ?? true,
+        opacity: layer.opacity ?? 1,
+        strokes: (layer.strokes || []).map(s => ({ ...s, points: s.points.map(p => ({ ...p })) })),
+      }));
+      loadCanvas(stack, {
+        title: full.name,
+        note: `Loaded "${full.name}" (${plural(stack.length, 'layer')}) onto the canvas. Remix it, or Save to add it to your library.`,
+      });
+      $('asset-type').value = full.type || 'prop';
+      $('description').value = full.description || '';
+      tags = [...(full.tags || [])];
+      renderTagChips();
+    } catch (error) {
+      message('cat-status', error.message, true);
+    }
+  }
+  $('catalog-open').addEventListener('click', openCatalog);
+  $('cat-close').addEventListener('click', () => $('catalog').close());
+  $('cat-import-all').addEventListener('click', () => importCatalogSlugs(null));
+  $('catalog').addEventListener('click', e => { if (e.target === $('catalog')) $('catalog').close(); });
   function openFinder(query = '') {
     if (offline) { flashTray('Search comes back with the connection. Your canvas works offline.', true); return; }
     if ($('finder').open) { $('finder-q').focus(); return; }
@@ -4776,6 +5175,7 @@
     export: () => openExport(),
     draw: () => { if (canvasIsBlank() && !editing) newCanvas('asset'); else setView('studio'); },
     starters: () => $('starters-sheet').showModal(),
+    catalog: () => openCatalog(),
     save: () => { setView('studio'); $('save-card').open = true; reveal($('save-card'), 'center'); },
     find: () => openFinder(),
     help: () => $('help').showModal(),
@@ -5194,6 +5594,7 @@
     }
   }
   buildStarters();
+  renderTypeFilters();
   renderAssetFilters();
   renderSearchHints();
   rebuildAll();

@@ -36,7 +36,7 @@ from backend import patterns
 from backend.art import COLOR_FAMILIES, art_stats
 from backend.ingest import Parsed
 from backend.library import CANVAS_HEIGHT, CANVAS_WIDTH, Library, LibraryError, Scoped, ink_crop, png_bytes, render_image
-from backend.models import PERSPECTIVES, Asset, Layer, RasterRef, upgrade_legacy
+from backend.models import MAX_TAGS, PERSPECTIVES, Asset, AssetMetadataUpdate, Layer, RasterRef, upgrade_legacy
 
 MAX_TRAIL = 300  # stored audit-trail events per asset (oldest dropped first)
 SIMILAR_ASSETS = 6
@@ -288,10 +288,12 @@ class Assets(Scoped):
         where = self.filters(asset_type, hand_min=hand_min, color=color)
         if query:
             records = list(self.assets.search(query).rerank(False).limit(24).where(**where))
-        else:
-            records = list(self.assets.mongo.find(
-                where, {"_id": 0, "png": 0, "layers": 0, "sparks": 0, **{path: 0 for path in VIEWS.values()}},
-            ).sort("updated_at", -1).limit(60))
+            return [{**asset_summary(record),
+                     **({"score": round(float(record.score), 4)} if getattr(record, "score", None) is not None else {})}
+                    for record in records]
+        records = list(self.assets.mongo.find(
+            where, {"_id": 0, "png": 0, "layers": 0, "sparks": 0, **{path: 0 for path in VIEWS.values()}},
+        ).sort("updated_at", -1).limit(60))
         return [asset_summary(record) for record in records]
 
     def similar_to(self, layers: list[Layer]) -> list[dict]:
@@ -486,6 +488,91 @@ class Assets(Scoped):
         self.sparks.delete_many(self.q({"asset_id": asset_id}))
         self.prune_rasters()
 
+    def delete_many(self, asset_ids: list[str]) -> int:
+        ids = list(dict.fromkeys(asset_ids))
+        if not ids:
+            return 0
+        deleted = self.assets.mongo.delete_many(self.q({"id": {"$in": ids}})).deleted_count
+        if deleted:
+            self.versions.delete_many(self.q({"asset_id": {"$in": ids}}))
+            self.sparks.delete_many(self.q({"asset_id": {"$in": ids}}))
+            self.prune_rasters()
+        return deleted
+
+    def clear_library(self) -> dict:
+        """Delete every asset, version, spark, and raster belonging to this owner only."""
+        removed = {}
+        for store in self.stores:
+            removed[store.name] = store.delete_many(self.q()).deleted_count
+        return removed
+
+    def update_metadata(self, asset_id: str, patch: AssetMetadataUpdate) -> dict:
+        """Rename, re-type, describe, or re-tag an asset in place, keeping its art version and re-embedding words."""
+        record = self.get_asset(asset_id)
+        if record is None:
+            raise AssetError("Asset not found.")
+        changes = []
+        if patch.name is not None and patch.name != record["name"]:
+            record["name"] = patch.name
+            changes.append(f"renamed to {patch.name!r}")
+        if patch.type is not None and patch.type != record["type"]:
+            record["type"] = patch.type
+            changes.append(f"type -> {patch.type}")
+        if patch.description is not None and patch.description != record.get("description", ""):
+            record["description"] = patch.description
+            changes.append("updated description")
+        if patch.tags is not None and patch.tags != record.get("tags", []):
+            record["tags"] = patch.tags
+            changes.append("updated tags")
+        if not changes:
+            return asset_summary(record)
+        record["updated_at"] = now()
+        record["history"] = trail(record, [event("artist", "Organized", ", ".join(changes))])
+        if record.get("png"):
+            record["image"] = base64.b64decode(record["png"])
+        else:
+            record["image"] = png_bytes(render_image([Layer.model_validate(layer) for layer in record["layers"]]))
+            record["png"] = base64.b64encode(record["image"]).decode("ascii")
+        record.pop("_key", None)
+        self._embed([record])
+        return asset_summary(record)
+
+    def organize_many(self, asset_ids: list[str], *, asset_type: str | None = None, add_tags: list[str] | None = None) -> int:
+        """Batch-update type and/or add tags across selected assets, re-embedding updated records."""
+        ids = list(dict.fromkeys(asset_ids))
+        if not ids:
+            return 0
+        docs = list(self.assets.mongo.find(self.q({"id": {"$in": ids}}), {"_id": 0, **{path: 0 for path in VIEWS.values()}}))
+        updated: list[dict] = []
+        stamp = now()
+        for doc in docs:
+            changed = False
+            parts = []
+            if asset_type is not None and doc.get("type") != asset_type:
+                doc["type"] = asset_type
+                changed = True
+                parts.append(f"type -> {asset_type}")
+            if add_tags:
+                merged = list(dict.fromkeys([*doc.get("tags", []), *add_tags]))[:MAX_TAGS]
+                if merged != doc.get("tags", []):
+                    doc["tags"] = merged
+                    changed = True
+                    parts.append("tags")
+            if not changed:
+                continue
+            doc["updated_at"] = stamp
+            doc["history"] = trail(doc, [event("artist", "Organized", ", ".join(parts))])
+            if doc.get("png"):
+                doc["image"] = base64.b64decode(doc["png"])
+            else:
+                doc["image"] = png_bytes(render_image([Layer.model_validate(layer) for layer in doc["layers"]]))
+                doc["png"] = base64.b64encode(doc["image"]).decode("ascii")
+            doc.pop("_key", None)
+            updated.append(doc)
+        if updated:
+            self._embed(updated)
+        return len(updated)
+
     def reembed_missing_views(self) -> int:
         """Assets saved before they had per-view vectors get embedded again (billable Voyage calls, once)."""
         todo = list(self.assets.mongo.find({VIEWS["look"]: {"$exists": False}, "png": {"$exists": True}},
@@ -556,6 +643,36 @@ class Assets(Scoped):
         if versions:
             self.versions.insert_many(versions)
         return {"assets": len(assets), "asset_versions": len(versions)}
+
+    def imported_catalog(self) -> dict[str, str]:
+        """Map pre-baked catalog slug -> asset id for items already imported into this library."""
+        rows = self.assets.mongo.find(self.q({"catalog_slug": {"$exists": True}}), {"_id": 0, "id": 1, "catalog_slug": 1})
+        return {row["catalog_slug"]: row["id"] for row in rows if row.get("catalog_slug")}
+
+    def import_prebaked(self, items: list[dict]) -> list[dict]:
+        """Import selected pre-baked starter assets into this library (idempotent per slug)."""
+        existing = self.imported_catalog()
+        imported: list[dict] = []
+        stamp = now()
+        for item in items:
+            slug = item["slug"]
+            if slug in existing:
+                doc = self.get_asset(existing[slug])
+                if doc:
+                    imported.append(asset_summary(doc))
+                    continue
+            asset = Asset.model_validate({
+                "name": item["name"],
+                "type": item["type"],
+                "description": item["description"],
+                "tags": item["tags"],
+                "layers": item["layers"],
+                "history": [{"at": stamp, "by": "studio", "action": "Imported starter", "detail": f"{item['name']} ({slug})"}],
+            })
+            saved = self.save_asset(asset)
+            self.assets.mongo.update_one(self.q({"id": saved["id"]}), {"$set": {"catalog_slug": slug}})
+            imported.append(saved)
+        return imported
 
     def claim_unowned(self, owner: str) -> dict:
         """One-time migration: work saved before accounts existed gets an owner."""

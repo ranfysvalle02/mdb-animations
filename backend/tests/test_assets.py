@@ -531,3 +531,74 @@ def test_layer_pixels_are_served_only_from_the_members_own_store(client):
     http.assets.raster_png.return_value = b"\x89PNG"
     response = http.get(f"/api/rasters/{'d' * 64}")
     assert response.content == b"\x89PNG" and "immutable" in response.headers["cache-control"]
+
+
+def test_list_assets_includes_search_scores():
+    assets = offline_assets()
+    hit_dict = {"id": ASSET_ID, "name": "Fox", "type": "character", "version": 1, "updated_at": "t"}
+
+    class ScoredHit(dict):
+        score = 0.87341
+
+    assets.assets.search.return_value.rerank.return_value.limit.return_value.where.return_value = [ScoredHit(hit_dict)]
+    found = assets.list_assets("fox")
+    assert found[0]["score"] == 0.8734
+
+
+def test_organize_bulk_delete_and_clear_library_are_owner_scoped(client):
+    from backend.models import AssetMetadataUpdate
+    assets = offline_assets()
+    assets.assets.mongo.find_one.return_value = {
+        "id": ASSET_ID, "name": "Old Name", "type": "prop", "description": "Old", "tags": ["a"],
+        "version": 1, "created_at": "t", "updated_at": "t", "history": [],
+        "layers": [{"name": "Ink", "strokes": [ink(0.1, 0.1, 0.5, 0.5)]}],
+    }
+    updated = assets.update_metadata(ASSET_ID, AssetMetadataUpdate(name="New Name", type="character", tags=["fox", "hero"]))
+    assert updated["name"] == "New Name" and updated["type"] == "character"
+    saved_doc = assets.assets.add.call_args.args[0][0]
+    assert saved_doc["history"][-1]["action"] == "Organized"
+
+    assets.assets.mongo.delete_many.return_value = SimpleNamespace(deleted_count=2)
+    assert assets.delete_many([ASSET_ID, OTHER_ID, ASSET_ID]) == 2
+    assert assets.assets.mongo.delete_many.call_args.args[0] == {"id": {"$in": [ASSET_ID, OTHER_ID]}, "owner": "tester"}
+
+    assets.assets.mongo.name = "assets"
+    assets.versions.name = "asset_versions"
+    assets.sparks.name = "sparks"
+    assets.rasters.name = "rasters"
+    assets.versions.delete_many.return_value = SimpleNamespace(deleted_count=3)
+    assets.sparks.delete_many.return_value = SimpleNamespace(deleted_count=1)
+    assets.rasters.delete_many.return_value = SimpleNamespace(deleted_count=0)
+    cleared = assets.clear_library()
+    assert cleared["asset_versions"] == 3 and all(store.delete_many.call_args.args[0] == {"owner": "tester"} for store in assets.stores)
+
+    http, _ = client
+    http.assets.update_metadata.return_value = {"id": ASSET_ID, "name": "Renamed"}
+    assert http.patch(f"/api/assets/{ASSET_ID}", json={"name": "Renamed"}).json()["name"] == "Renamed"
+    assert http.patch(f"/api/assets/{ASSET_ID}", json={}).status_code == 422
+    http.assets.delete_many.return_value = 2
+    http.assets.counts.return_value = {"assets": 1}
+    assert http.post("/api/assets/bulk-delete", json={"ids": [ASSET_ID, OTHER_ID]}).json() == {"deleted": 2, "library": {"assets": 1}}
+    http.assets.organize_many.return_value = 2
+    assert http.post("/api/assets/bulk-organize", json={"ids": [ASSET_ID, OTHER_ID], "type": "fx", "add_tags": ["fire"]}).json() == {"updated": 2}
+    http.assets.clear_library.return_value = {"assets": 1}
+    http.assets.counts.return_value = {"assets": 0}
+    assert http.delete("/api/library").json() == {"removed": {"assets": 1}, "library": {"assets": 0}}
+
+
+def test_prebaked_catalog_lists_renders_and_imports_without_ai(client):
+    from backend.prebaked import PREBAKED
+    http, _ = client
+    http.assets.imported_catalog.return_value = {"little-fox": ASSET_ID}
+    cat = http.get("/api/catalog").json()["items"]
+    assert len(cat) == len(PREBAKED) and any(item["slug"] == "little-fox" and item["imported_id"] == ASSET_ID for item in cat)
+    assert http.get("/api/catalog/cozy-lantern").json()["name"] == "Cozy Lantern"
+    assert http.get("/api/catalog/no-such-item").status_code == 404
+    png = http.get("/api/catalog/cozy-lantern/image")
+    assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
+    http.assets.import_prebaked.return_value = [{"id": OTHER_ID, "name": "Cozy Lantern"}]
+    http.assets.counts.return_value = {"assets": 2}
+    res = http.post("/api/catalog/import", json={"slugs": ["cozy-lantern"]}).json()
+    assert res["imported"][0]["name"] == "Cozy Lantern" and res["library"]["assets"] == 2
+    assert http.post("/api/catalog/import", json={}).status_code == 422
+

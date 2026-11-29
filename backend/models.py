@@ -320,3 +320,52 @@ class AssetSearch(BaseModel):
         if not (self.asset_id or self.text or sketch or self.image):
             raise ValueError("Search with words, a sketch, a picture, or an asset.")
         return self
+
+
+class AssetMetadataUpdate(BaseModel):
+    """Quick-organize metadata (name, type, description, tags) without redrawing or bumping art versions."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    type: AssetType | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    tags: list[Tag] | None = Field(default=None, max_length=MAX_TAGS)
+
+    @model_validator(mode="after")
+    def has_changes(self) -> "AssetMetadataUpdate":
+        if self.name is None and self.type is None and self.description is None and self.tags is None:
+            raise ValueError("Specify at least one field to update.")
+        if self.tags is not None:
+            self.tags = list(dict.fromkeys(self.tags))
+        return self
+
+
+class BulkDeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[Annotated[str, Field(pattern=UUID_PATTERN)]] = Field(min_length=1, max_length=100)
+
+
+class BulkOrganizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    ids: list[Annotated[str, Field(pattern=UUID_PATTERN)]] = Field(min_length=1, max_length=100)
+    type: AssetType | None = None
+    add_tags: list[Tag] = Field(default_factory=list, max_length=MAX_TAGS)
+
+    @model_validator(mode="after")
+    def has_changes(self) -> "BulkOrganizeRequest":
+        if self.type is None and not self.add_tags:
+            raise ValueError("Pick a type or add at least one tag.")
+        self.add_tags = list(dict.fromkeys(self.add_tags))
+        return self
+
+
+class CatalogImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    slugs: list[Annotated[str, Field(min_length=1, max_length=60, pattern=r"^[a-z0-9-]+$")]] = Field(default_factory=list, max_length=30)
+    all: bool = False
+
+    @model_validator(mode="after")
+    def pick_some(self) -> "CatalogImportRequest":
+        if not self.all and not self.slugs:
+            raise ValueError("Pick at least one starter asset to import, or set all=true.")
+        return self
+
