@@ -437,8 +437,8 @@ class Sparks:
                 "seeded": bool(request.seed)}
 
     def reference(self, request: ReferenceRequest) -> dict:
-        """AI Reference: the part the artist asked for, alone on white, in the style of their layer. The studio traces it
-        into a new layer of strokes beside their work: something to look at, trace, or redraw, never a replacement."""
+        """AI Reference: the part the artist asked for, alone on white, in the style of their layer. The studio shows
+        it side-by-side beside the canvas as a visual reference sheet, never traced over their drawing."""
         target = request.layers[request.target]
         crop = ink_crop([target.model_copy(update={"visible": True, "opacity": 1.0})])
         inks = palette([target], (0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)) or [("#1f2937", 6)]
@@ -451,12 +451,11 @@ class Sparks:
             parts += ["Image 2: close-up of the layer they're working on.",
                       types.Part.from_bytes(data=png_bytes(crop[0]), mime_type="image/png")]
         parts.append(
-            f"The artist is drawing {about} and needs a reference: {request.prompt}. Draw ONLY that, by itself, large "
-            "and centered, as a reference sheet drawing they can look at while they draw. Match their style exactly: "
-            f"the same character design, proportions, line color and weight (their ink is {inks[0][0]}), level of detail, "
-            "and flat colors, so it could belong in the same drawing. Line art: confident dark outlines on a pure white "
-            "background, shapes left white or in light flat colors, never filled solid black or dark (it will be traced "
-            "into strokes). Nothing else: no other body parts unless needed, no scene, no shading, no text, no border."
+            f"The artist is drawing {about} and needs a side-by-side reference: {request.prompt}. Draw ONLY that, large "
+            "and centered on a clean pure white background, as a visual reference sheet they can look at while drawing. "
+            f"Match their style closely: the same character design, proportions, line color and weight (their ink is {inks[0][0]}), "
+            "level of detail, and flat colors, so it belongs to the same artwork. Nothing else: no unrelated body parts, "
+            "no background scene, no text, no border."
         )
         picture = self._picture(parts)
         picture.thumbnail((768, 768), PILImage.LANCZOS)

@@ -28,7 +28,9 @@ jobs:
       - name: Lint (Python)
         run: python -m pyflakes backend docs
       - name: Check (JavaScript)
-        run: node --check studio.js
+        run: |
+          node --check studio.js
+          for f in js/*.js; do node --check "$f"; done
       - name: Unit tests (offline; no keys, no billable calls)
         run: python -m pytest backend/tests -q
 

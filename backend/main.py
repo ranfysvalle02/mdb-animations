@@ -851,6 +851,14 @@ def studio_script() -> FileResponse:
     return FileResponse(ROOT / "studio.js", media_type="text/javascript", headers=REVALIDATE)
 
 
+@app.get("/js/{name}", include_in_schema=False)
+def studio_module(name: str = Path_(pattern=r"^[a-z0-9-]+\.js$")) -> FileResponse:
+    path = ROOT / "js" / name
+    if not path.is_file():
+        raise HTTPException(404, "No such module.")
+    return FileResponse(path, media_type="text/javascript", headers=REVALIDATE)
+
+
 @app.get("/studio.css", include_in_schema=False)
 def studio_styles() -> FileResponse:
     return FileResponse(ROOT / "studio.css", media_type="text/css", headers=REVALIDATE)

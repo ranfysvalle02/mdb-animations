@@ -18,10 +18,10 @@ taking it into the software you already use. Three ideas:
 
 1. **AI inspires; it never replaces.** You draw. When you ask, AI helps in four small, honest ways:
    **💡 Spark** (artist's block? one idea to draw, fitted to your canvas and your library), **✋ Reference** (a part
-   you need, like *"a left fist"*, drawn in your layer's style beside your work), **🎬 Moment** (your drawing,
-   untouched, dropped into a scene), and **✦ Refine** (a *plan* of edits, *"S3 is a circle, smooth S1"*, that the
-   studio's own geometry applies to **your** strokes). Everything is a preview until you keep it; AI strokes stay
-   marked; the sparks you keep are saved with the asset.
+   you need, like *"a left fist"*, drawn in your layer's style as a **side-by-side visual sheet** beside your canvas,
+   never traced over your art), **🎬 Moment** (your drawing, untouched, dropped into a scene), and **✦ Refine** (a
+   *plan* of edits, *"S3 is a circle, smooth S1"*, that the studio's own geometry applies to **your** strokes).
+   Everything is a preview until you keep it; AI strokes stay marked; the sparks you keep are saved with the asset.
 2. **Voyage AI is the memory, and the pattern-finder.** On save, [Voyage AI](https://www.voyageai.com)
    (`voyage-multimodal-3.5`) embeds each asset **four ways**: the *whole* of it, how it *looks*, what it *means*,
    and how it's *tagged*. Search with words, a doodle, a photo, or another asset, from any perspective. Then
@@ -89,17 +89,18 @@ back out as PSD, ORA, SVG (pixels embedded), or PNG.
   <img src="docs/screenshots/03b-bring-in.png" alt="A painted PSD brought in: six layers, soft shading and all, exactly as painted" width="49%">
 </p>
 
-**✏️ Create an asset.** Layers, pressure, shapes with fills, an eraser per layer, a stamp brush made of your own art,
-starters (beach, mountains, a city, a character sheet), and Focus mode for finger and pencil. Rough is fine. Bring
-in a picture (a scan, a photo of your sketchbook): it's traced into editable strokes right in your browser.
+**✏️ Create an asset (or start from the 23-asset Starter pack).** Layers, pressure, shapes with fills, an eraser per
+layer, a stamp brush made of your own art, starters (beach, mountains, a city, a character sheet), a **23-asset
+pre-baked Starter pack** you can search, multi-select, and import into your library, and Focus mode for finger and
+pencil. Rough is fine.
 
-**AI, when you ask.** Four tools in the toolbar, side by side, each a preview you keep (Enter), compare
-(**👁 Hold**), retry (**↻**), or skip (Esc):
+**AI, when you ask.** Four tools in the toolbar, side by side—Spark, Moment, and Refine are previews you keep (Enter),
+compare (**👁 Hold**), retry (**↻**), or skip (Esc), while **✋ Reference** opens side-by-side beside the canvas:
 
 | Tool | You say | You get |
 | --- | --- | --- |
 | 💡 **Spark** (`I`) | nothing; it's for artist's block | One prompt to draw, a playful rule, and *why it fits* (it reads your canvas and your library, or a pattern Voyage found). **✏️ Draw it** pins it above the canvas; **✦ Sketch a start** adds a faint blue-pencil layer. |
-| ✋ **Reference** | *"a left fist"*, *"the paw from behind"* | Just that part, drawn in your layer's style, traced into strokes in your ink on its own layer beside your work: look at it, trace it, or delete it. |
+| ✋ **Reference** (`H`) | *"a left fist"*, *"the paw from behind"* | A clean visual reference sheet in your layer's style, pinned **side-by-side** in the AI rail beside your canvas (or **Pin photo** from your device)—never traced onto your art. Keep it on the asset's Sparks shelf or try another. |
 | 🎬 **Moment** | *"on a stormy pier at night"* | Your drawing in a scene. Your own pixels are pasted back over the result, so your lines are untouched; the backdrop becomes its own bottom layer, and the full-color picture is kept with the asset. |
 | ✦ **Refine** | a layer, and how (optional) | Gemini sees your strokes numbered and answers with edits from a small vocabulary (`smooth`, `line`, `curve`, `circle`, `ellipse`, `close`, `delete`, `transform`), never a redraw. The studio runs the plan with exact geometry. |
 
@@ -128,10 +129,11 @@ The sparks you kept while making it (the idea, references, moments) join its **�
 The query can be **words** (*"a sly woodland animal"*: none of those words are on the fox), **your drawing** (the
 canvas becomes the query), **a picture** (a photo, a scan, a reference; never stored), any **mix** of those
 (*your doodle + "with whiskers"*: Voyage embeds them as one interleaved input), or **another asset**, whose own four
-vectors are the query, view for view, with **no new embedding**. Every result shows where it ranked in each view
+vectors are the query, view for view, with **no new embedding**. Every result shows its **similarity score meter** and where it ranked in each view
 (`◐ 1 · 👁 3 · 💬 1 · # 2`), and every search says what it cost (*1 Voyage embedding · 4 Atlas vector searches ·
-540 ms*). Filters (*✍ mostly by hand*, *has red*, type) apply to every view before ranking. **⌘/Ctrl+K** searches
-from anywhere.
+540 ms*). Filters (*✍ mostly by hand*, *has red*, type) apply to every view before ranking, and library multi-select
+(hover checkboxes + `Shift+Click` range) lets you re-type, tag, bulk-delete, or clear your library. **⌘/Ctrl+K**
+searches from anywhere.
 
 <p align="center">
   <img src="docs/screenshots/08-search-by-drawing.png" alt="A rough doodle as the query, with each hit's rank in all four views" width="49%">
@@ -287,9 +289,12 @@ FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Mome
 | `POST /api/import` | Bring in a file (raw body, name in `X-Filename`): PSD, ORA, PNG, JPEG, WebP → `{status: new \| version \| unchanged, asset, imported}`. The same file name again makes the next version |
 | `GET /api/rasters/{sha256}` | An imported layer's pixels (content-addressed PNG, private, cacheable forever) |
 | `POST /api/sparks/idea` | AI Spark: `{title?, layers?, seed?, avoid[]}` → `{prompt, rule, why, spark_id}` |
-| `POST /api/sparks/reference` · `/moment` | AI Reference `{prompt, target, layers}` → `{image, ink, spark_id}`; AI Moment `{prompt, layers}` → `{image, backdrop, spark_id}` |
+| `POST /api/sparks/reference` · `/moment` | AI Reference `{prompt, target, layers}` → `{note, image, ink, spark_id}` (side-by-side sheet); AI Moment `{prompt, layers}` → `{note, image, backdrop, spark_id}` |
 | `POST /api/sparks/sketch` · `/refine` | A blue-pencil start; a Refine plan of edits (previews) |
 | `GET /api/sparks/{id}/image` · `DELETE /api/sparks/{id}` | A kept spark's picture; take it off the shelf. Kept sparks are linked on save via the asset's `sparks: [ids]` |
+| `GET /api/catalog` · `POST /api/catalog/import` | Browse the 23 pre-baked layered starter assets and import one or more (`slugs[]`) into your library |
+| `PATCH /api/assets/{id}` · `POST /api/assets/bulk-organize` | Update an asset's name/type/description/tags, or re-type and add tags across multiple selected assets |
+| `DELETE /api/assets/{id}` · `POST /api/assets/bulk-delete` · `DELETE /api/library` | Delete one asset, delete multiple selected assets, or clear your entire private library |
 | `GET /api/patterns` | Twins, rhymes, drift, themes (with `missing` types and a Spark `seed`), loners; `timing.embeddings` is always 0 |
 | `POST /api/assets/{id}/variations/plan` · `/variations` | Plan, then draw, variations of an asset |
 

@@ -1,0 +1,1415 @@
+import {
+  $, S, W, H, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_HISTORY, SHAPES,
+  canvas, el, plural, message, countPoints, allStrokes, activeLayer, recount,
+  logEvent, busy, newLayer, nextSeq, resyncSeq, api, fn,
+} from './core.js';
+import {
+  inked, hasInk, pointBounds, copyStack, layerCanvas, paintPoint, withMode,
+  drawStroke, renderLayer, frameImage, paintArtwork, composite, scheduleComposite,
+  canvasIsBlank, rebuildAll, updateControls, madeBy,
+} from './render.js';
+
+// ---------------------------------------------------------------- history
+export const snapshot = () => ({ active: S.activeId, layers: copyStack(S.layers) });
+
+export function pushUndo(state = snapshot()) {
+  S.undoStack.push(state);
+  if (S.undoStack.length > MAX_HISTORY) S.undoStack.shift();
+  S.redoBackup = S.redoStack.slice();
+  S.redoStack.length = 0;
+  S.revision++;
+  updateControls();
+}
+
+export function restore(state) {
+  S.layers = copyStack(state.layers);
+  S.activeId = S.layers.some(layer => layer.id === state.active) ? state.active : S.layers[S.layers.length - 1].id;
+  recount();
+  rebuildAll();
+}
+
+export function undo() {
+  endOpacityEdit();
+  if (busy() || !S.undoStack.length) return;
+  S.redoStack.push(snapshot());
+  restore(S.undoStack.pop());
+  S.revision++;
+}
+fn.undo = undo;
+
+export function redo() {
+  endOpacityEdit();
+  if (busy() || !S.redoStack.length) return;
+  S.undoStack.push(snapshot());
+  restore(S.redoStack.pop());
+  S.revision++;
+}
+
+// ---------------------------------------------------------------- layers panel
+export function renderLayersPanel() {
+  const list = $('layer-list');
+  list.replaceChildren(...[...S.layers].reverse().map(layer => {
+    const item = document.createElement('li');
+    item.className = `layer${layer.id === S.activeId ? ' active' : ''}${layer.visible ? '' : ' hidden-layer'}`;
+    item.setAttribute('aria-current', String(layer.id === S.activeId));
+    const eye = document.createElement('button');
+    eye.type = 'button';
+    eye.className = 'layer-eye';
+    eye.setAttribute('aria-pressed', String(layer.visible));
+    eye.setAttribute('aria-label', `${layer.visible ? 'Hide' : 'Show'} ${layer.name}`);
+    eye.dataset.tip = layer.visible ? 'Hide layer|Hidden layers are kept but not shown, exported, or searched.' : 'Show layer';
+    eye.innerHTML = layer.visible
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/></svg>';
+    eye.addEventListener('click', () => {
+      pushUndo();
+      layer.visible = !layer.visible;
+      composite();
+      renderLayersPanel();
+    });
+    const thumb = document.createElement('canvas');
+    thumb.className = 'layer-thumb';
+    thumb.width = 60;
+    thumb.height = 39;
+    const t = thumb.getContext('2d');
+    t.fillStyle = '#ffffff';
+    t.fillRect(0, 0, 60, 39);
+    t.globalAlpha = layer.opacity;
+    t.drawImage(layerCanvas(layer.id), 0, 0, 60, 39);
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.className = 'layer-name';
+    name.textContent = layer.name;
+    name.dataset.tip = `${layer.name}|Click to draw on this layer. Double-click to rename it.`;
+    name.addEventListener('click', () => { S.activeId = layer.id; renderLayersPanel(); });
+    name.addEventListener('dblclick', () => renameLayer(layer, item, name));
+    if (layer.asset) {
+      const badge = document.createElement('span');
+      badge.className = 'asset-badge';
+      badge.textContent = `\u25c6 v${layer.asset.version}`;
+      badge.dataset.tip = `Placed from an asset (v${layer.asset.version})|Save this as an asset to flatten it into your own strokes.`;
+      name.prepend(badge);
+      item.classList.add('linked');
+    }
+    item.append(eye, thumb, name);
+    return item;
+  }));
+  const current = activeLayer();
+  const index = S.layers.indexOf(current);
+  $('layer-opacity').value = String(Math.round(current.opacity * 100));
+  $('layer-opacity-value').value = `${Math.round(current.opacity * 100)}%`;
+  $('layer-up').disabled = index === S.layers.length - 1;
+  $('layer-down').disabled = index === 0;
+  $('layer-delete').disabled = S.layers.length === 1;
+  $('layer-add').disabled = S.layers.length >= MAX_LAYERS;
+  $('layer-copy').disabled = S.layers.length >= MAX_LAYERS;
+  $('layer-brush').disabled = !activeLayer().strokes.some(stroke => !stroke.erase);
+  $('layers-count').textContent = String(S.layers.length);
+  fn.renderSaveKind?.();
+  updateHud();
+}
+fn.renderLayersPanel = renderLayersPanel;
+
+function renameLayer(layer, item, nameButton) {
+  const input = document.createElement('input');
+  input.className = 'layer-rename';
+  input.value = layer.name;
+  input.maxLength = 40;
+  input.setAttribute('aria-label', `Rename ${layer.name}`);
+  let done = false;
+  const finish = save => {
+    if (done) return;
+    done = true;
+    const value = input.value.trim();
+    if (save && value && value !== layer.name) {
+      pushUndo();
+      layer.name = value;
+    }
+    renderLayersPanel();
+  };
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+    if (event.key === 'Escape') { event.preventDefault(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+  item.replaceChild(input, nameButton);
+  input.focus();
+  input.select();
+}
+
+function moveLayer(step) {
+  const index = S.layers.indexOf(activeLayer());
+  const target = index + step;
+  if (target < 0 || target >= S.layers.length) return;
+  pushUndo();
+  [S.layers[index], S.layers[target]] = [S.layers[target], S.layers[index]];
+  composite();
+  renderLayersPanel();
+}
+
+function endOpacityEdit() {
+  if (!S.opacityBefore) return;
+  const before = S.opacityBefore.layers.find(layer => layer.id === S.activeId);
+  const changed = before && before.opacity !== activeLayer().opacity;
+  if (changed) pushUndo(S.opacityBefore);
+  S.opacityBefore = null;
+  renderLayersPanel();
+}
+
+// ---------------------------------------------------------------- pointer input
+function normPoint(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+    y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+  };
+}
+
+const inkDist = (a, b) => Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
+
+function pushInk(point) {
+  if (S.pointCount >= MAX_POINTS) {
+    message('drawing-status', 'This canvas has reached 20,000 points. Save it or undo a stroke to continue.', true);
+    return false;
+  }
+  const previous = S.active.points[S.active.points.length - 1];
+  S.active.points.push(point);
+  S.pointCount++;
+  const c = layerCanvas(S.activeStrokeLayer.id).getContext('2d');
+  withMode(c, S.active, () => paintPoint(c, S.active, point, previous));
+  return true;
+}
+
+function curveTo(a, control, b) {
+  const steps = Math.max(1, Math.ceil((inkDist(a, control) + inkDist(control, b)) / 2.5));
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps, u = 1 - t;
+    if (!pushInk({
+      x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
+      y: u * u * a.y + 2 * u * t * control.y + t * t * b.y,
+      pressure: a.pressure + (b.pressure - a.pressure) * t,
+    })) return;
+  }
+}
+
+function appendPoint(event) {
+  const raw = normPoint(event);
+  if (!S.inkState) {
+    const pen = event.pointerType === 'pen';
+    const base = pen ? Math.max(0.05, event.pressure || 0.5) : 0.5;
+    const first = { ...raw, pressure: pen ? base : base * 0.55 };
+    S.inkState = { pen, stab: first, base, from: first, ctrl: null, n: 1 };
+    pushInk(first);
+    scheduleComposite();
+    return;
+  }
+  const pull = S.inkState.pen ? 0.7 : 0.45;
+  const at = { x: S.inkState.stab.x + (raw.x - S.inkState.stab.x) * pull, y: S.inkState.stab.y + (raw.y - S.inkState.stab.y) * pull };
+  const step = inkDist(at, S.inkState.stab);
+  if (step < 0.8) return;
+  S.inkState.base = S.inkState.pen
+    ? S.inkState.base * 0.4 + Math.max(0.05, event.pressure || S.inkState.base) * 0.6
+    : S.inkState.base * 0.75 + Math.max(0.3, 0.62 - step / 70) * 0.25;
+  S.inkState.n++;
+  const point = { ...at, pressure: Math.min(1, S.inkState.pen ? S.inkState.base : S.inkState.base * Math.min(1, 0.55 + S.inkState.n * 0.09)) };
+  S.inkState.stab = point;
+  if (!S.inkState.ctrl) { S.inkState.ctrl = point; return; }
+  const to = {
+    x: (S.inkState.ctrl.x + point.x) / 2,
+    y: (S.inkState.ctrl.y + point.y) / 2,
+    pressure: (S.inkState.ctrl.pressure + point.pressure) / 2,
+  };
+  curveTo(S.inkState.from, S.inkState.ctrl, to);
+  S.inkState.from = to;
+  S.inkState.ctrl = point;
+  scheduleComposite();
+}
+
+function endInk() {
+  if (!S.inkState || !S.active) { S.inkState = null; return; }
+  if (S.inkState.ctrl) {
+    curveTo(
+      S.inkState.from,
+      { x: (S.inkState.from.x + S.inkState.ctrl.x) / 2, y: (S.inkState.from.y + S.inkState.ctrl.y) / 2, pressure: S.inkState.ctrl.pressure },
+      S.inkState.ctrl,
+    );
+  }
+  const points = S.active.points;
+  if (!S.inkState.pen && points.length > 6) {
+    const k = Math.min(12, Math.floor(points.length / 3));
+    for (let i = 0; i < k; i++) points[points.length - 1 - i].pressure *= 0.3 + 0.7 * (i / k);
+    renderLayer(S.activeStrokeLayer);
+  }
+  S.inkState = null;
+  scheduleComposite();
+}
+
+export function canDrawOn(layer) {
+  if (!layer.visible) {
+    message('drawing-status', `"${layer.name}" is hidden. Show it to draw on it.`, true);
+    return false;
+  }
+  if (allStrokes().length >= MAX_STROKES || S.pointCount >= MAX_POINTS) {
+    message('drawing-status', 'Canvas limit reached. Save your work, or undo to keep drawing.', true);
+    return false;
+  }
+  return true;
+}
+
+export function shapeStroke({ tool: kind, start, end, shift }) {
+  let x0 = start.x * W;
+  let y0 = start.y * H;
+  let x1 = end.x * W;
+  let y1 = end.y * H;
+  if (Math.hypot(x1 - x0, y1 - y0) < 3) return null;
+  if (shift && kind === 'line') {
+    const angle = Math.round(Math.atan2(y1 - y0, x1 - x0) / (Math.PI / 4)) * (Math.PI / 4);
+    const length = Math.hypot(x1 - x0, y1 - y0);
+    x1 = x0 + length * Math.cos(angle);
+    y1 = y0 + length * Math.sin(angle);
+  } else if (shift) {
+    const side = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    x1 = x0 + Math.sign(x1 - x0 || 1) * side;
+    y1 = y0 + Math.sign(y1 - y0 || 1) * side;
+  }
+  let pixels;
+  if (kind === 'line') pixels = [[x0, y0], [x1, y1]];
+  else if (kind === 'rect') pixels = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
+  else {
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    const rx = Math.abs(x1 - x0) / 2;
+    const ry = Math.abs(y1 - y0) / 2;
+    pixels = Array.from({ length: 73 }, (_, i) => [cx + rx * Math.cos(i / 36 * Math.PI), cy + ry * Math.sin(i / 36 * Math.PI)]);
+  }
+  const clamp = value => Math.max(0, Math.min(1, value));
+  return {
+    color: $('ink').value,
+    width: Number($('width').value),
+    points: pixels.map(([x, y]) => ({ x: clamp(x / W), y: clamp(y / H), pressure: 0.75 })),
+    erase: false,
+    fill: kind !== 'line' && $('fill-on').checked ? $('fill-color').value : null,
+  };
+}
+
+export function commitStrokes(list) {
+  const layer = inkTarget();
+  if (!canDrawOn(layer)) return false;
+  if (allStrokes().length + list.length > MAX_STROKES || S.pointCount + countPoints(list) > MAX_POINTS) {
+    message('drawing-status', 'That would exceed the canvas limits. Undo a few strokes first.', true);
+    return false;
+  }
+  pushUndo();
+  for (const stroke of list) if (stroke.seq == null) stroke.seq = nextSeq();
+  layer.strokes.push(...list);
+  const c = layerCanvas(layer.id).getContext('2d');
+  list.forEach(stroke => drawStroke(c, stroke));
+  recount();
+  composite();
+  renderLayersPanel();
+  return true;
+}
+
+// ---------------------------------------------------------------- your hand, always visible
+export function renderAuthorship() {
+  const counts = madeBy(S.layers);
+  const ai = counts.ai + counts.placedAi;
+  const mine = counts.hand + counts.placed - counts.placedAi;
+  const total = mine + ai + counts.kit + counts.code;
+  const meter = $('authorship');
+  meter.hidden = !total;
+  if (!total) return;
+  const pct = n => Math.round(n / total * 100);
+  meter.textContent = !mine && !ai && counts.code ? '\u27e8/\u27e9 Code over your lines \u270d'
+    : !mine && !ai ? '\ud83e\udde9 Kit lines \u00b7 your turn \u270d'
+    : `\u270d ${pct(mine)}% your hand${ai ? ` \u00b7 \u2726 ${pct(ai)}% AI` : ''}${counts.code ? ` \u00b7 \u27e8/\u27e9 ${pct(counts.code)}% code` : ''}${counts.kit ? ` \u00b7 ${pct(counts.kit)}% kit` : ''}`;
+  meter.classList.toggle('pure', !ai);
+}
+fn.renderAuthorship = renderAuthorship;
+
+// ---------------------------------------------------------------- copy, paste, duplicate
+const CLIP_KEY = 'inkling.clipboard.v1';
+let clipboard = (() => { try { return JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); } catch { return null; } })();
+const cloneStroke = stroke => ({ ...stroke, points: stroke.points.map(point => ({ ...point })) });
+
+export function setClipboard(item) {
+  clipboard = item;
+  try { localStorage.setItem(CLIP_KEY, JSON.stringify(item)); } catch { /* too big for localStorage; tab keeps it */ }
+}
+
+export function clipboardActions() {
+  return [
+    { label: 'Paste', tip: 'Paste \u00b7 Cmd/Ctrl+V', run: pasteClipboard },
+    { label: '\ud83d\udd8c Use as brush', tip: 'Stamp brush|Your own art as a brush. Tap to stamp, drag to scatter.', run: brushFromClipboard },
+  ];
+}
+
+export function copyLayer() {
+  const layer = activeLayer();
+  if (!layer.strokes.some(stroke => !stroke.erase)) { fn.flashTray?.('Nothing to copy on this layer yet.'); return; }
+  setClipboard({ name: layer.name, strokes: layer.strokes.map(cloneStroke), link: layer.asset ? { ...layer.asset } : null });
+  message('drawing-status', `Copied \u201c${layer.name}\u201d. It's yours to reuse, as a copy or as a brush.`, false, clipboardActions());
+}
+
+export function pasteStrokes(name, strokes, link = null) {
+  const bounds = pointBounds(strokes);
+  if (!bounds) return;
+  const dx = Math.min(0.03, 1 - bounds.x1), dy = Math.min(0.03, 1 - bounds.y1);
+  const total = countPoints(strokes);
+  if (S.layers.length >= MAX_LAYERS || allStrokes().length + strokes.length > MAX_STROKES || S.pointCount + total > MAX_POINTS) {
+    message('drawing-status', 'That would exceed the canvas limits. Delete a layer or undo a few strokes first.', true);
+    return;
+  }
+  pushUndo();
+  const copy = newLayer(`${name.slice(0, 33)} copy`, {
+    asset: link ? { ...link } : null,
+    strokes: strokes.map(stroke => ({
+      ...cloneStroke(stroke),
+      seq: nextSeq(),
+      points: stroke.points.map(point => ({ ...point, x: point.x + dx, y: point.y + dy })),
+    })),
+  });
+  S.layers.splice(S.layers.indexOf(activeLayer()) + 1, 0, copy);
+  S.activeId = copy.id;
+  recount();
+  rebuildAll();
+  logEvent('artist', 'Pasted', copy.name);
+  setTool('move');
+  fn.flashTray?.(`Pasted \u201c${copy.name}\u201d. Drag it into place, or pull its corner to resize.`);
+}
+
+export function pasteClipboard() {
+  if (!clipboard) { fn.flashTray?.('Copy something first: Cmd/Ctrl+C copies the layer you\u2019re on.'); return; }
+  if (clipboard.item) { showTop(); startPlacing(clipboard.item); return; }
+  pasteStrokes(clipboard.name, clipboard.strokes, clipboard.link);
+}
+
+export function duplicateLayer() {
+  const layer = activeLayer();
+  if (!layer.strokes.length) { fn.flashTray?.('Nothing to duplicate on this layer yet.'); return; }
+  pasteStrokes(layer.name, layer.strokes, layer.asset);
+}
+
+const showTop = () => { setFocus(false); fn.setView?.('studio'); };
+
+// ---------------------------------------------------------------- stamp brush & kit
+const stampSize = () => 24 * Number($('width').value);
+
+function makeStamp(name, strokes) {
+  const ink = strokes.filter(stroke => !stroke.erase && stroke.points.length);
+  const b = pointBounds(ink);
+  if (!b) return null;
+  const cx = (b.x0 + b.x1) / 2 * W, cy = (b.y0 + b.y1) / 2 * H;
+  const step = Math.max(1, Math.ceil(countPoints(ink) / 800));
+  return {
+    name: name.slice(0, 40),
+    size: Math.max((b.x1 - b.x0) * W, (b.y1 - b.y0) * H, 4),
+    strokes: ink.map(stroke => {
+      const points = stroke.points.filter((_, i) => i % step === 0 || i === stroke.points.length - 1);
+      return {
+        color: stroke.color, width: stroke.width, fill: stroke.fill || null, ai: !!stroke.ai, kit: !!stroke.kit,
+        points: points.map(p => ({ x: p.x * W - cx, y: p.y * H - cy, pressure: p.pressure ?? 0.75 })),
+      };
+    }),
+  };
+}
+
+export function stampStrokes(at, scatter) {
+  const k = stampSize() / S.stamp.size * (scatter ? 0.88 + Math.random() * 0.24 : 1);
+  const angle = scatter ? (Math.random() - 0.5) * 0.35 : 0;
+  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const ink = S.stamp.tint ? $('ink').value : null;
+  return S.stamp.strokes.map(({ ai, kit, ...stroke }) => ({
+    ...stroke,
+    erase: false,
+    width: Math.max(1, Math.min(40, Math.round(stroke.width * k * 10) / 10)),
+    ...(ink ? { color: ink, fill: stroke.fill ? ink : null } : {}),
+    ...(ai ? { ai: true } : {}),
+    ...(kit ? { kit: true } : {}),
+    points: stroke.points.map(p => ({
+      x: clamp((p.x * cos - p.y * sin) * k / W + at.x),
+      y: clamp((p.x * sin + p.y * cos) * k / H + at.y),
+      pressure: p.pressure,
+    })),
+  }));
+}
+
+function placeStamp(at, scatter) {
+  const list = stampStrokes(at, scatter);
+  if (allStrokes().length + list.length > MAX_STROKES || S.pointCount + countPoints(list) > MAX_POINTS) {
+    fn.flashTray?.('Canvas limit reached. Save it, or undo a few stamps.', true);
+    return;
+  }
+  const layer = S.stamping.layer;
+  for (const stroke of list) stroke.seq = nextSeq();
+  layer.strokes.push(...list);
+  const c = layerCanvas(layer.id).getContext('2d');
+  list.forEach(stroke => drawStroke(c, stroke));
+  S.stamping.count++;
+  recount();
+  scheduleComposite();
+}
+
+function drawStampIcon(icon = $('stamp-icon'), source = S.stamp) {
+  const c = icon.getContext('2d');
+  c.clearRect(0, 0, icon.width, icon.height);
+  const k = icon.width * 0.82 / source.size;
+  c.save();
+  c.translate(icon.width / 2, icon.height / 2);
+  for (const stroke of source.strokes) {
+    const tint = $('ink').value;
+    const color = source.tint ? tint : stroke.color;
+    if (stroke.fill) {
+      c.fillStyle = source.tint ? tint : stroke.fill;
+      c.beginPath();
+      stroke.points.forEach((p, i) => (i ? c.lineTo(p.x * k, p.y * k) : c.moveTo(p.x * k, p.y * k)));
+      c.closePath();
+      c.fill();
+    }
+    c.strokeStyle = color;
+    c.lineWidth = Math.max(1, stroke.width * k);
+    c.lineCap = c.lineJoin = 'round';
+    c.beginPath();
+    stroke.points.forEach((p, i) => (i ? c.lineTo(p.x * k, p.y * k) : c.moveTo(p.x * k, p.y * k)));
+    if (stroke.points.length === 1) c.lineTo(stroke.points[0].x * k + 0.1, stroke.points[0].y * k);
+    c.stroke();
+  }
+  c.restore();
+}
+
+let myBrush = null;
+export function useAsBrush(name, strokes) {
+  const made = makeStamp(name, strokes);
+  if (!made) { fn.flashTray?.('Nothing to make a brush from yet.', true); return; }
+  myBrush = made;
+  selectStamp(made, `\ud83d\udd8c \u201c${made.name}\u201d is your brush. Tap to stamp, drag to scatter. The size slider (or [ ]) sets its size.`);
+  logEvent('artist', 'Made a brush', made.name);
+}
+fn.useAsBrush = useAsBrush;
+
+function selectStamp(made, tip) {
+  S.stamp = made;
+  drawStampIcon();
+  const button = document.querySelector('.tool[data-tool="stamp"]');
+  button.hidden = false;
+  button.setAttribute('aria-label', `Stamp brush: ${S.stamp.name}`);
+  button.classList.remove('fresh');
+  void button.offsetWidth;
+  button.classList.add('fresh');
+  setTool('stamp');
+  fn.flashTray?.(tip);
+  renderKit();
+}
+
+export async function brushFromClipboard() {
+  if (!clipboard) return;
+  if (!clipboard.item) { showTop(); useAsBrush(clipboard.name, clipboard.strokes); return; }
+  await brushFromAsset(clipboard.item);
+}
+
+export async function brushFromAsset(item) {
+  try {
+    const record = await api(`/api/assets/${encodeURIComponent(item.id)}`);
+    showTop();
+    useAsBrush(item.name, record.layers.filter(layer => layer.visible !== false).flatMap(layer => layer.strokes));
+  } catch (error) {
+    message('drawing-status', error.message, true);
+  }
+}
+fn.brushFromAsset = brushFromAsset;
+
+const arc = (cx, cy, rx, ry = rx, n = 40, from = 0, to = Math.PI * 2) =>
+  Array.from({ length: n + 1 }, (_, i) => { const t = from + (to - from) * i / n; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
+const path = (...pts) => pts;
+const KIT = [
+  { id: 'star', name: 'Star', group: 'Brushes', make: () => [{ fill: true, pts: Array.from({ length: 11 }, (_, i) => {
+    const r = i % 2 ? 22 : 50, t = -Math.PI / 2 + i * Math.PI / 5; return [r * Math.cos(t), r * Math.sin(t)]; }) }] },
+  { id: 'heart', name: 'Heart', group: 'Brushes', make: () => [{ fill: true, pts: Array.from({ length: 49 }, (_, i) => {
+    const t = i / 48 * Math.PI * 2; return [3 * 16 * Math.sin(t) ** 3, -3 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; }) }] },
+  { id: 'leaf', name: 'Leaf', group: 'Brushes', make: () => [
+    { pts: [...arc(0, 26, 56, 56, 16, -Math.PI * 0.75, -Math.PI * 0.25), ...arc(0, -26, 56, 56, 16, Math.PI * 0.25, Math.PI * 0.75)] },
+    { width: 3, pts: path([-52, 8], [-40, 0], [38, 0]) }, { width: 2, pts: path([-12, 0], [2, -12]) }, { width: 2, pts: path([10, 0], [22, 10]) }] },
+  { id: 'cloud', name: 'Cloud', group: 'Brushes', make: () => [{ pts: [...arc(-30, 6, 22, 22, 14, Math.PI * 0.5, Math.PI * 1.5), ...arc(-6, -12, 28, 28, 14, Math.PI, Math.PI * 2),
+    ...arc(28, 0, 24, 24, 14, -Math.PI * 0.5, Math.PI * 0.5), [-30, 28]] }] },
+  { id: 'grass', name: 'Grass', group: 'Brushes', make: () => [-24, -10, 4, 18, 30].map((x, i) => ({ width: 4,
+    pts: Array.from({ length: 9 }, (_, j) => [x + (j / 8) ** 2 * (i % 2 ? 14 : -12), 40 - j * (9 + (i % 3) * 1.5)]) })) },
+  { id: 'sparkle', name: 'Sparkle', group: 'Brushes', make: () => [{ fill: true, pts: Array.from({ length: 41 }, (_, i) => {
+    const t = i / 40 * Math.PI * 2; return [50 * Math.cos(t) ** 3, 50 * Math.sin(t) ** 3]; }) }] },
+  { id: 'flower', name: 'Flower', group: 'Brushes', make: () => [
+    ...[0, 1, 2, 3, 4].map(i => { const t = -Math.PI / 2 + i * Math.PI * 2 / 5; return { pts: arc(Math.cos(t) * 26, Math.sin(t) * 26, 18, 18, 20) }; }),
+    { fill: true, pts: arc(0, 0, 11, 11, 18) }] },
+  { id: 'drop', name: 'Drop', group: 'Brushes', make: () => [{ fill: true, pts: [[0, -50], ...arc(0, 14, 30, 30, 24, -Math.PI * 0.15, Math.PI * 1.15), [0, -50]] }] },
+  { id: 'bubbles', name: 'Bubbles', group: 'Brushes', make: () => [{ pts: arc(-14, 10, 26, 26, 30) }, { pts: arc(26, -18, 15, 15, 22) }, { pts: arc(24, 26, 9, 9, 16) }] },
+  { id: 'wave', name: 'Wave', group: 'Brushes', make: () => [{ width: 5, pts: Array.from({ length: 41 }, (_, i) => [-60 + i * 3, 14 * Math.sin(i / 40 * Math.PI * 4)]) }] },
+  { id: 'figure', name: 'Figure', group: 'Figures', make: () => [{ pts: arc(0, -46, 13, 13, 24) }, { pts: path([0, -33], [0, 12]) },
+    { pts: path([-28, -8], [0, -22], [28, -8]) }, { pts: path([-20, 52], [0, 12], [20, 52]) }] },
+  { id: 'house', name: 'House', group: 'Figures', make: () => [{ pts: path([-40, -4], [-40, 46], [40, 46], [40, -4]) }, { pts: path([-50, 2], [0, -46], [50, 2]) },
+    { pts: path([-10, 46], [-10, 18], [10, 18], [10, 46]) }] },
+  { id: 'tree', name: 'Tree', group: 'Figures', make: () => [{ pts: path([-6, 50], [-6, 10]) }, { pts: path([6, 50], [6, 10]) },
+    { pts: [...arc(-20, -6, 20, 20, 12, Math.PI * 0.5, Math.PI * 1.4), ...arc(0, -30, 24, 24, 14, Math.PI * 1.1, Math.PI * 1.9), ...arc(20, -6, 20, 20, 12, -Math.PI * 0.4, Math.PI * 0.5), [-20, 14]] }] },
+  { id: 'mountain', name: 'Mountain', group: 'Figures', make: () => [{ pts: path([-60, 36], [-18, -30], [2, -4], [20, -36], [60, 36]) }, { pts: path([-30, -12], [-18, -30], [-8, -14]) }] },
+  { id: 'sun', name: 'Sun', group: 'Figures', make: () => [{ fill: true, pts: arc(0, 0, 22, 22, 32) },
+    ...Array.from({ length: 8 }, (_, i) => { const t = i * Math.PI / 4; return { pts: path([Math.cos(t) * 32, Math.sin(t) * 32], [Math.cos(t) * 48, Math.sin(t) * 48]) }; })] },
+  { id: 'face', name: 'Face', group: 'Figures', make: () => [{ pts: arc(0, 0, 46, 46, 40) }, { fill: true, pts: arc(-16, -10, 5, 5, 12) },
+    { fill: true, pts: arc(16, -10, 5, 5, 12) }, { pts: arc(0, 6, 22, 18, 16, Math.PI * 0.15, Math.PI * 0.85) }] },
+];
+
+function kitStamp(item) {
+  const strokes = item.make().map(({ pts, fill, width }) => ({
+    color: '#123b38', width: width ?? 4, fill: fill ? '#123b38' : null, kit: true,
+    points: pts.map(([x, y]) => ({ x, y, pressure: 0.75 })),
+  }));
+  const xs = strokes.flatMap(s => s.points.map(p => p.x)), ys = strokes.flatMap(s => s.points.map(p => p.y));
+  return { name: item.name, tint: true, size: Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), strokes };
+}
+
+function kitButton(made, onPick, label = made.name) {
+  const button = el('button', 'kit-item');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(S.stamp?.name === made.name && S.stamp?.tint === made.tint));
+  const icon = document.createElement('canvas');
+  icon.width = icon.height = 56;
+  drawStampIcon(icon, made);
+  button.append(icon, el('span', '', label));
+  button.addEventListener('click', onPick);
+  return button;
+}
+
+function renderKit() {
+  const groups = ['Brushes', 'Figures'].map(group => {
+    const wrap = el('div', 'kit-group');
+    wrap.append(el('p', 'kit-label', group));
+    const grid = el('div', 'kit-grid');
+    grid.append(...KIT.filter(item => item.group === group).map(item => {
+      const made = kitStamp(item);
+      return kitButton(made, () => { closeKit(); selectStamp(made, `${made.name}: tap to stamp, drag to scatter. Uses your ink color; [ ] sets the size.`); });
+    }));
+    wrap.append(grid);
+    return wrap;
+  });
+  const mine = el('div', 'kit-group');
+  mine.append(el('p', 'kit-label', 'Yours'));
+  if (myBrush) {
+    const grid = el('div', 'kit-grid');
+    grid.append(kitButton(myBrush, () => { closeKit(); selectStamp(myBrush, `\ud83d\udd8c \u201c${myBrush.name}\u201d: tap to stamp, drag to scatter.`); }));
+    mine.append(grid);
+  }
+  mine.append(el('p', 'kit-hint', myBrush ? 'Make another: Layers \u203a \ud83d\udd8c Brush, or \ud83d\udd8c Brush on any asset card.'
+    : 'Any drawing can be a brush: Layers \u203a \ud83d\udd8c Brush, or \ud83d\udd8c Brush on an asset card.'));
+  $('kit-body').replaceChildren(...groups, mine);
+}
+
+function openKit() {
+  fn.closeSpark?.();
+  renderKit();
+  $('kit').hidden = false;
+  $('kit').classList.remove('dealt');
+  void $('kit').offsetWidth;
+  $('kit').classList.add('dealt');
+  document.querySelector('.stamp-tool').setAttribute('aria-expanded', 'true');
+}
+
+export function closeKit() {
+  $('kit').hidden = true;
+  document.querySelector('.stamp-tool').setAttribute('aria-expanded', 'false');
+}
+
+function toggleKit() { $('kit').hidden ? openKit() : closeKit(); }
+
+// ---------------------------------------------------------------- tools, focus, ink, layers drawer
+export function setTool(next) {
+  if (next === 'stamp' && !S.stamp) { openKit(); return; }
+  const wasPlacing = S.tool === 'place';
+  if (next !== 'place') S.placing = null;
+  S.tool = next;
+  if (next !== 'place') S.drawTool = next;
+  canvas.classList.toggle('place-mode', S.tool === 'place');
+  document.querySelectorAll('.tool[data-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tool === S.tool)));
+  canvas.classList.toggle('eraser-mode', S.tool === 'eraser');
+  canvas.classList.toggle('move-mode', S.tool === 'move');
+  canvas.classList.toggle('stamp-mode', S.tool === 'stamp');
+  canvas.classList.toggle('ink-mode', S.tool === 'pen' || S.tool === 'eraser');
+  if (S.tool !== 'pen' && S.tool !== 'eraser') { $('brush-cursor').hidden = true; $('canvas-frame').classList.remove('brushing'); }
+  if (S.tool !== 'stamp' && S.stampHover) { S.stampHover = null; fn.renderOverlay?.(); }
+  updateHud();
+  if (wasPlacing && next !== 'place') fn.renderTray?.();
+}
+
+export const setWidth = value => {
+  $('width').value = String(Math.max(1, Math.min(40, value)));
+  $('width-value').value = $('width').value;
+  if (S.tool === 'stamp' && S.stampHover) fn.renderOverlay?.();
+};
+
+export function clearCanvas() {
+  if (busy() || (!allStrokes().length && S.layers.length === 1)) return;
+  pushUndo();
+  S.layers = [newLayer('Layer 1')];
+  S.pendingOrigin = null;
+  S.activeId = S.layers[0].id;
+  S.sparks.length = 0;
+  S.keptSparks = [];
+  recount();
+  rebuildAll();
+  fn.renderOverlay?.();
+  fn.renderTray?.();
+  message('drawing-status', 'A fresh canvas. Undo brings your layers back.');
+}
+
+export function fitFocus() {
+  const frame = $('canvas-frame');
+  if (!document.body.classList.contains('focus-mode')) { frame.style.width = ''; return; }
+  const body = document.querySelector('.canvas-body');
+  const side = (getComputedStyle($('layers-panel')).display !== 'none' && innerWidth >= 1024 ? $('layers-panel').offsetWidth : 0)
+    + (body.classList.contains('rail-open') ? $('ai-rail').offsetWidth : 0);
+  const width = Math.max(120, Math.min(body.clientWidth - side - 20, (body.clientHeight - 20) * W / H));
+  frame.style.width = `${Math.floor(width)}px`;
+}
+fn.fitFocus = fitFocus;
+
+export function setFocus(on) {
+  if (document.body.classList.contains('focus-mode') === on) return;
+  document.body.classList.toggle('focus-mode', on);
+  $('focus-toggle').setAttribute('aria-pressed', String(on));
+  $('focus-toggle').querySelector('span').textContent = on ? 'Done' : 'Focus';
+  if (on) setLayersOpen(false);
+  if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => matchMedia('(pointer: coarse)').matches && screen.orientation?.lock?.('landscape'))
+      .catch(() => {});
+  } else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  requestAnimationFrame(fitFocus);
+}
+fn.setFocus = setFocus;
+
+export function setInk(color) {
+  $('ink').value = color;
+  document.querySelectorAll('#swatches .ink-dot').forEach(dot => dot.setAttribute('aria-pressed', String(dot.dataset.color === color)));
+  drawStampIcon($('stamp-icon'), S.stamp || kitStamp(KIT[0]));
+  if (S.tool === 'stamp' && S.stampHover) fn.renderOverlay?.();
+}
+
+export function setLayersOpen(open) {
+  $('layers-panel').classList.toggle('open', open);
+  $('layers-toggle').setAttribute('aria-expanded', String(open));
+}
+
+// ---------------------------------------------------------------- placing assets & direct manipulation
+export function layerBounds(layer) {
+  const b = inkBounds(layer.strokes);
+  if (!layer.raster) return b;
+  const r = layer.raster;
+  const x0 = Math.max(0, r.x * W), y0 = Math.max(0, r.y * H), x1 = Math.min(W, (r.x + r.w) * W), y1 = Math.min(H, (r.y + r.h) * H);
+  if (x1 <= x0 || y1 <= y0) return b;
+  const u = b ? { x0: Math.min(x0, b.x), y0: Math.min(y0, b.y), x1: Math.max(x1, b.x + b.w), y1: Math.max(y1, b.y + b.h) } : { x0, y0, x1, y1 };
+  return { x: u.x0, y: u.y0, w: u.x1 - u.x0, h: u.y1 - u.y0 };
+}
+
+export function inkBounds(strokes) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const stroke of strokes) {
+    if (stroke.erase) continue;
+    const pad = stroke.width / 2;
+    for (const p of stroke.points) {
+      x0 = Math.min(x0, p.x * W - pad); y0 = Math.min(y0, p.y * H - pad);
+      x1 = Math.max(x1, p.x * W + pad); y1 = Math.max(y1, p.y * H + pad);
+    }
+  }
+  return x1 > x0 ? { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) } : null;
+}
+
+function placementBox({ x0, y0, x1, y1 }) {
+  let box = { x: Math.min(x0, x1) * W, y: Math.min(y0, y1) * H, w: Math.abs(x1 - x0) * W, h: Math.abs(y1 - y0) * H };
+  if (box.w < 24 && box.h < 24) {
+    const { w, h } = S.placing.bbox;
+    box = { x: x0 * W - w / 2, y: y0 * H - h / 2, w, h };
+  }
+  box.x = Math.max(0, Math.min(W - box.w, box.x));
+  box.y = Math.max(0, Math.min(H - box.h, box.y));
+  return box;
+}
+
+export function placedStrokes(asset, box) {
+  const { bbox } = asset;
+  const k = Math.min(box.w / bbox.w, box.h / bbox.h);
+  const ox = box.x + (box.w - bbox.w * k) / 2;
+  const oy = box.y + (box.h - bbox.h * k) / 2;
+  const clamp = v => Math.max(0, Math.min(1, v));
+  return asset.strokes.map(stroke => ({
+    ...stroke,
+    width: Math.max(1, Math.min(40, stroke.width * k)),
+    points: stroke.points.map(p => ({ x: clamp((ox + (p.x * W - bbox.x) * k) / W), y: clamp((oy + (p.y * H - bbox.y) * k) / H), pressure: p.pressure })),
+  }));
+}
+
+export async function startPlacing(item, at = null, record = null) {
+  try {
+    const asset = record || await api(`/api/assets/${encodeURIComponent(item.id)}`);
+    const strokes = asset.layers.filter(layer => layer.visible).flatMap(layer => layer.strokes);
+    const bbox = inkBounds(strokes);
+    if (!bbox && asset.layers.some(layer => layer.raster)) throw new Error(`${asset.name} is painted pixels from your own tool: open it (Edit) to draw over it, or export it.`);
+    if (!bbox) throw new Error('This asset has no visible ink to place.');
+    if (S.layers.length >= MAX_LAYERS) throw new Error('A drawing can have 12 layers. Merge or delete one first.');
+    S.placing = { id: asset.id, version: asset.version, name: asset.name, strokes, bbox };
+    const k = Math.min(W * 0.34 / bbox.w, H * 0.42 / bbox.h, 1.5);
+    const w = bbox.w * k, h = bbox.h * k;
+    const cx = at ? at.x : W / 2, cy = at ? at.y : H * 0.56;
+    placeAsset({ x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h });
+  } catch (error) {
+    message('drawing-status', error.message, true);
+  }
+}
+fn.startPlacing = startPlacing;
+
+function placeAsset(box) {
+  if (!S.placing) return;
+  const placedAt = nextSeq();
+  const strokes = placedStrokes(S.placing, box).map(stroke => ({ ...stroke, seq: placedAt, ms: undefined }));
+  if (S.layers.length >= MAX_LAYERS || allStrokes().length + strokes.length > MAX_STROKES || S.pointCount + countPoints(strokes) > MAX_POINTS) {
+    message('drawing-status', 'Placing this asset would exceed the canvas limits.', true);
+    return;
+  }
+  pushUndo();
+  const layer = newLayer(S.placing.name.slice(0, 40), { strokes, asset: { asset_id: S.placing.id, version: S.placing.version } });
+  S.layers.splice(S.layers.indexOf(activeLayer()) + 1, 0, layer);
+  const stray = S.layers.find(other => other !== layer && !other.asset && !other.strokes.length && /^Layer \d+$/.test(other.name));
+  if (stray && S.layers.length === 2) S.layers.splice(S.layers.indexOf(stray), 1);
+  S.activeId = layer.id;
+  const name = S.placing.name;
+  S.placing = null;
+  setTool('move');
+  recount();
+  rebuildAll();
+  fn.renderSaveKind?.();
+  fn.flashTray?.(`\u25c6 ${name} is in. Drag it anywhere, pull the corner to resize, draw around it.`);
+  logEvent('artist', 'Placed', `${name} v${layer.asset.version}`);
+}
+
+export function isScenery(layer) {
+  if (layer.asset) return false;
+  const b = layerBounds(layer);
+  return !b || b.w * b.h > W * H * 0.6 || (!layer.raster && layer.strokes.every(stroke => stroke.kit));
+}
+
+function inkAt(layer, point, radius = 7) {
+  const x = Math.round(point.x * W), y = Math.round(point.y * H);
+  const size = radius * 2 + 1;
+  const data = layerCanvas(layer.id).getContext('2d', { willReadFrequently: true })
+    .getImageData(Math.max(0, x - radius), Math.max(0, y - radius), size, size).data;
+  for (let i = 3; i < data.length; i += 4) if (data[i] > 24) return true;
+  return false;
+}
+
+function pickLayer(point) {
+  const candidates = [...S.layers].reverse().filter(layer => layer.visible && (layer.strokes.length || layer.raster));
+  return candidates.find(layer => !isScenery(layer) && inkAt(layer, point))
+    || candidates.find(layer => layer.id === S.activeId && inkAt(layer, point)) || null;
+}
+
+export const handleRadius = () => 16 * W / canvas.getBoundingClientRect().width;
+function onHandle(layer, point) {
+  const b = layerBounds(layer);
+  return b && Math.hypot(point.x * W - (b.x + b.w), point.y * H - (b.y + b.h)) <= handleRadius() * 1.4;
+}
+
+function scaledStrokes(strokes, center, k) {
+  const clamp = v => Math.max(0, Math.min(1, v));
+  return strokes.map(stroke => ({
+    ...stroke,
+    width: Math.max(1, Math.min(40, stroke.width * k)),
+    points: stroke.points.map(p => ({ ...p, x: clamp((center.x + (p.x * W - center.x) * k) / W), y: clamp((center.y + (p.y * H - center.y) * k) / H) })),
+  }));
+}
+
+export function inkTarget() {
+  const layer = activeLayer();
+  if (!layer.asset) return layer;
+  const at = S.layers.indexOf(layer);
+  const above = S.layers[at + 1];
+  if (above && !above.asset && above.visible) { S.activeId = above.id; }
+  else if (S.layers.length < MAX_LAYERS) {
+    const fresh = newLayer('Ink');
+    S.layers.splice(at + 1, 0, fresh);
+    S.activeId = fresh.id;
+  } else return layer;
+  renderLayersPanel();
+  fn.flashTray?.(`\u270e Your ink goes on "${activeLayer().name}", above ${layer.name}. Linked assets stay clean.`);
+  return activeLayer();
+}
+
+export function updateHud() {
+  const hud = $('layer-hud');
+  const layer = activeLayer();
+  hud.hidden = canvasIsBlank();
+  hud.textContent = `${S.tool === 'move' ? '\u2725' : '\u270e'} ${layer.asset ? '\u25c6 ' : ''}${layer.name}`;
+  hud.classList.toggle('asset', !!layer.asset);
+  fn.renderOverlay?.();
+}
+
+// ---------------------------------------------------------------- starters
+const unit = v => Math.max(0, Math.min(1, v));
+const ink = (points, color, width = 3, fill = null) => ({
+  color, width, fill, erase: false, points: points.map(([x, y]) => ({ x: unit(x), y: unit(y), pressure: 0.75 })),
+});
+const box = (x0, y0, x1, y1, color, fill = null, width = 2) => ink([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], color, width, fill);
+const oval = (cx, cy, rx, ry, color, fill = null, width = 3, n = 48) =>
+  ink(Array.from({ length: n + 1 }, (_, i) => [cx + rx / W * Math.cos(i / n * 2 * Math.PI), cy + ry / H * Math.sin(i / n * 2 * Math.PI)]), color, width, fill);
+const ring = (cx, cy, r, color, fill = null, width = 3) => oval(cx, cy, r, r, color, fill, width);
+const dot = (x, y, color, width = 4) => ink([[x, y]], color, width);
+const land = (y, amp, waves, color, fill, width = 3, phase = 0) =>
+  ink([...Array.from({ length: 41 }, (_, i) => [i / 40, y + amp * Math.sin(i / 40 * waves * 2 * Math.PI + phase)]), [1, 1], [0, 1], [0, y + amp * Math.sin(phase)]], color, width, fill);
+const pine = (x, base, h, color = '#166534', fill = '#22c55e') => [
+  ink([[x, base], [x, base - h * 0.25]], '#78350f', Math.max(4, h * 22)),
+  ink([[x, base - h], [x - h * 0.28, base - h * 0.25], [x + h * 0.28, base - h * 0.25], [x, base - h]], color, 3, fill),
+];
+const sky = (top, bottom) => box(0, 0, 1, 1, bottom, top, 1);
+const L = (name, strokes, props = {}) => ({ name, strokes, ...props });
+const starterStars = (n, seed = 7) => Array.from({ length: n }, (_, i) => {
+  const r = Math.sin((i + 1) * 12.9898 * seed) * 43758.5453;
+  const r2 = Math.sin((i + 1) * 78.233 * seed) * 12345.678;
+  return dot(r - Math.floor(r), (r2 - Math.floor(r2)) * 0.6, '#fef9c3', 2 + (i % 3));
+});
+
+export const STARTERS = [
+  { id: 'blank', name: 'Blank', icon: '\u2b1c', kind: null, hint: 'A clean sheet.', build: () => [L('Layer 1', [])] },
+  { id: 'beach', name: 'Beach', icon: '\ud83c\udfd6\ufe0f', kind: 'scene', hint: 'Sky, sun, sea, sand, and a palm.',
+    build: () => [
+      L('Sky', [sky('#e0f2fe', '#bae6fd'), ring(0.8, 0.2, 46, '#f59e0b', '#fde68a', 4)]),
+      L('Sea', [land(0.55, 0.008, 3, '#0284c7', '#7dd3fc'), ink([[0.05, 0.62], [0.2, 0.6], [0.35, 0.62]], '#e0f2fe', 3), ink([[0.55, 0.66], [0.7, 0.64], [0.85, 0.66]], '#e0f2fe', 3)]),
+      L('Sand', [land(0.76, 0.02, 1.2, '#d97706', '#fde68a', 3, 1)]),
+      L('Palm', [ink([[0.16, 0.92], [0.18, 0.78], [0.21, 0.62], [0.24, 0.5]], '#78350f', 11),
+        ...[-0.13, -0.08, 0.08, 0.13].map(dx => ink([[0.24, 0.5], [0.24 + dx * 0.45, 0.455], [0.24 + dx * 0.85, 0.48], [0.24 + dx, 0.545]], '#15803d', 8)),
+        ink([[0.24, 0.5], [0.235, 0.43], [0.22, 0.4]], '#15803d', 7), ring(0.235, 0.515, 7, '#78350f', '#a16207', 2), ring(0.25, 0.52, 7, '#78350f', '#a16207', 2)]),
+      L('Draw here', []),
+    ] },
+  { id: 'mountains', name: 'Mountains', icon: '\ud83c\udfd4\ufe0f', kind: 'scene', hint: 'Peaks with snow, hills, a sky.',
+    build: () => [
+      L('Sky', [sky('#eef2ff', '#c7d2fe')]),
+      L('Mountains', [ink([[0, 0.72], [0.18, 0.36], [0.34, 0.6], [0.55, 0.2], [0.76, 0.58], [0.9, 0.4], [1, 0.52], [1, 0.8], [0, 0.8], [0, 0.72]], '#475569', 3, '#cbd5e1'),
+        ink([[0.5, 0.29], [0.55, 0.2], [0.6, 0.29], [0.575, 0.27], [0.55, 0.31], [0.525, 0.27], [0.5, 0.29]], '#94a3b8', 2, '#ffffff'),
+        ink([[0.15, 0.42], [0.18, 0.36], [0.21, 0.42], [0.18, 0.44], [0.15, 0.42]], '#94a3b8', 2, '#ffffff')]),
+      L('Hills', [land(0.74, 0.03, 1.5, '#15803d', '#86efac'), ...pine(0.82, 0.86, 0.16), ...pine(0.9, 0.9, 0.12)]),
+      L('Draw here', []),
+    ] },
+  { id: 'forest', name: 'Forest', icon: '\ud83c\udf32', kind: 'scene', hint: 'Layers of pines to walk through.',
+    build: () => [
+      L('Sky', [sky('#f0fdf4', '#dcfce7')]),
+      L('Far trees', [0.05, 0.2, 0.36, 0.52, 0.68, 0.84, 0.97].flatMap((x, i) => pine(x, 0.66, 0.26 + (i % 2) * 0.05, '#4d7c0f', '#bbf7d0'))),
+      L('Ground', [land(0.7, 0.015, 2, '#3f6212', '#a3e635')]),
+      L('Near trees', [...pine(0.12, 0.95, 0.5), ...pine(0.88, 0.97, 0.56)]),
+      L('Draw here', []),
+    ] },
+  { id: 'city', name: 'City at night', icon: '\ud83c\udf03', kind: 'scene', hint: 'Skyline, lit windows, a moon.',
+    build: () => {
+      const towers = [[0.02, 0.45, 0.14], [0.15, 0.3, 0.26], [0.28, 0.52, 0.38], [0.4, 0.22, 0.5], [0.53, 0.4, 0.64], [0.67, 0.28, 0.78], [0.8, 0.48, 0.9], [0.91, 0.36, 0.99]];
+      const windows = towers.flatMap(([x0, top, x1], t) => Array.from({ length: 6 }, (_, i) => {
+        const col = i % 2, row = Math.floor(i / 2);
+        const wx = x0 + (x1 - x0) * (0.22 + col * 0.38), wy = top + 0.06 + row * 0.09;
+        return (t + i) % 3 ? box(wx, wy, wx + (x1 - x0) * 0.2, wy + 0.04, '#facc15', '#fde047', 1) : null;
+      }).filter(Boolean));
+      return [
+        L('Night sky', [sky('#1e1b4b', '#312e81'), ...starterStars(26), ring(0.86, 0.14, 34, '#fde68a', '#fef3c7', 3)]),
+        L('Skyline', [...towers.map(([x0, top, x1]) => box(x0, top, x1, 0.86, '#0f172a', '#334155', 2)), box(0, 0.86, 1, 1, '#0f172a', '#1e293b', 2)]),
+        L('Windows', windows),
+        L('Draw here', []),
+      ];
+    } },
+  { id: 'space', name: 'Outer space', icon: '\ud83e\ude90', kind: 'scene', hint: 'Stars, a ringed planet, a moon.',
+    build: () => [
+      L('Space', [sky('#020617', '#0f172a'), ...starterStars(40, 3)]),
+      L('Planet', [ring(0.7, 0.45, 110, '#7c3aed', '#a78bfa', 4), oval(0.7, 0.45, 190, 34, '#f59e0b', null, 6), ring(0.2, 0.22, 28, '#94a3b8', '#e2e8f0', 3)]),
+      L('Draw here', []),
+    ] },
+  { id: 'character', name: 'Character sheet', icon: '\ud83e\uddcd', kind: 'asset', hint: 'Proportion guides: 5 heads tall. Hide them when done.',
+    build: () => {
+      const blue = '#4f8fe6';
+      const marks = [0.06, 0.24, 0.42, 0.6, 0.78, 0.94].map(y => ink([[0.36, y], [0.64, y]], blue, 2));
+      return [
+        L('Guides', [ring(0.5, 0.15, 58, blue, null, 2), ink([[0.5, 0.04], [0.5, 0.96]], blue, 2), ...marks,
+          ink([[0.38, 0.3], [0.62, 0.3]], blue, 3), ink([[0.42, 0.52], [0.58, 0.52]], blue, 3), oval(0.5, 0.95, 120, 14, blue, null, 2)], { opacity: 0.55 }),
+        L('Draw here', []),
+      ];
+    } },
+];
+
+export const previewCache = new Map();
+export function starterPreview(starter) {
+  return frameImage(starter.build().map(layer => ({ visible: true, opacity: 1, ...layer })), 160);
+}
+
+function starterButton(starter, big = false) {
+  const button = el('button', `starter${big ? ' big' : ''}`);
+  button.type = 'button';
+  button.dataset.tip = `${starter.name}|${starter.hint}`;
+  const thumb = el('span', 'starter-thumb');
+  if (!previewCache.has(starter.id)) previewCache.set(starter.id, starterPreview(starter).toDataURL());
+  const image = el('img');
+  image.src = previewCache.get(starter.id);
+  image.alt = '';
+  thumb.append(image);
+  const label = el('span', 'starter-name', `${starter.icon} ${starter.name}`);
+  button.append(thumb, label);
+  if (big) button.append(el('span', 'starter-hint', starter.hint));
+  button.addEventListener('click', () => useStarter(starter));
+  return button;
+}
+
+export function useStarter(starter) {
+  const dirty = S.revision !== S.savedRevision && S.revision !== S.starterRevision && !canvasIsBlank();
+  if (dirty && !confirm('Start over from this starter? Unsaved changes will be lost.')) return;
+  if ($('starters-sheet').open) $('starters-sheet').close();
+  const stack = starter.build().map(layer => newLayer(layer.name, {
+    strokes: layer.strokes.map(stroke => ({ ...stroke, points: stroke.points.slice(), kit: true, seq: 0 })),
+    opacity: layer.opacity ?? 1,
+    visible: layer.visible ?? true,
+  }));
+  if (starter.kind === 'scene') $('asset-type').value = 'environment';
+  fn.loadCanvas?.(stack, {
+    note: starter.id === 'blank' ? 'A clean sheet. Draw anything, or \ud83d\udca1 Spark an idea.'
+      : `${starter.icon} ${starter.name}: ${plural(stack.length, 'layer')} you can edit. Draw on "Draw here", or \u25c6 Place an asset. Starter strokes stay marked as kit, never as your hand.`,
+  });
+  if (starter.id === 'blank') { S.savedRevision = S.revision; }
+  else logEvent('artist', 'Started from', `the ${starter.name} starter`);
+  S.starterRevision = S.revision;
+  S.startersDismissed = false;
+  renderStarters();
+}
+
+export function renderStarters() {
+  const show = canvasIsBlank() && !S.startersDismissed && !S.sparks.length && S.tool !== 'place';
+  $('starter-strip').classList.toggle('show', show);
+  $('starter-strip').setAttribute('aria-hidden', String(!show));
+  $('starter-strip').inert = !show;
+}
+fn.renderStarters = renderStarters;
+
+export function buildStarters() {
+  $('starter-list').replaceChildren(...STARTERS.filter(s => s.kind === 'scene').map(s => starterButton(s)));
+  $('starters-grid').replaceChildren(...STARTERS.map(s => starterButton(s, true)));
+}
+
+// ---------------------------------------------------------------- on-device draft persistence
+export const DRAFT_KEY = 'current';
+export function draftStore(mode, act) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('inkling', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('drafts');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('drafts', mode);
+      const request = act(tx.objectStore('drafts'));
+      tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+      tx.onerror = () => { open.result.close(); reject(tx.error); };
+    };
+  });
+}
+
+const lastUser = () => { try { return localStorage.getItem('inkling.lastUser'); } catch { return null; } };
+
+export async function keepDraft() {
+  if (!S.draftChecked || !window.indexedDB || S.pointer !== null) return;
+  const at = S.revision;
+  try {
+    if (at === S.savedRevision || !hasInk()) {
+      await draftStore('readwrite', store => store.delete(DRAFT_KEY));
+    } else {
+      await draftStore('readwrite', store => store.put({
+        v: 2, at: Date.now(), owner: S.account?.user?.id || lastUser(),
+        title: $('title').value, description: $('description').value, layers: S.layers.map(({ name, visible, opacity, strokes, asset, raster }) => ({
+          name, visible, opacity, strokes, ...(asset ? { asset } : {}), ...(raster ? { raster } : {}),
+        })),
+      }, DRAFT_KEY));
+    }
+    S.draftRevision = at;
+  } catch { /* private mode or storage full */ }
+}
+
+export async function restoreDraft() {
+  if (S.draftChecked || !window.indexedDB) return;
+  S.draftChecked = true;
+  let draft = null;
+  try { draft = await draftStore('readonly', store => store.get(DRAFT_KEY)); } catch { return; }
+  const me = S.account?.user?.id || lastUser();
+  if (!draft?.layers?.length || (draft.owner && me && draft.owner !== me) || hasInk()) return;
+  S.layers = draft.layers.map(layer => newLayer(layer.name, {
+    visible: layer.visible, opacity: layer.opacity, asset: layer.asset || null,
+    strokes: (layer.strokes || []).filter(stroke => !stroke.code),
+  }));
+  S.activeId = S.layers[S.layers.length - 1].id;
+  $('title').value = draft.title || '';
+  $('description').value = draft.description || '';
+  resyncSeq();
+  S.revision++;
+  S.draftRevision = S.revision;
+  recount();
+  rebuildAll();
+  fn.renderSaveKind?.();
+  fn.setView?.('studio');
+  const minutes = Math.round((Date.now() - draft.at) / 60000);
+  message('drawing-status', `\u21ba Picked up where you left off (${minutes < 1 ? 'moments' : minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`} ago), kept on this device.`, false,
+    [{ label: '\u2190 Your assets', tip: 'Your assets|Start something new. This drawing stays on this device until you replace it.', run: () => fn.setView?.('home') }]);
+}
+fn.restoreDraft = restoreDraft;
+
+// ---------------------------------------------------------------- bind canvas UI events
+export function initCanvas() {
+  $('layer-add').addEventListener('click', () => {
+    if (S.layers.length >= MAX_LAYERS) return;
+    pushUndo();
+    const used = new Set(S.layers.map(layer => layer.name));
+    let n = S.layers.length + 1;
+    while (used.has(`Layer ${n}`)) n++;
+    const at = S.layers.indexOf(activeLayer()) + 1;
+    const layer = newLayer(`Layer ${n}`);
+    S.layers.splice(at, 0, layer);
+    S.activeId = layer.id;
+    rebuildAll();
+  });
+  $('layer-delete').addEventListener('click', () => {
+    if (S.layers.length === 1) return;
+    pushUndo();
+    const index = S.layers.indexOf(activeLayer());
+    const [removed] = S.layers.splice(index, 1);
+    S.activeId = S.layers[Math.max(0, Math.min(index - 1, S.layers.length - 1))].id;
+    recount();
+    rebuildAll();
+    message('drawing-status', `Deleted "${removed.name}". Undo brings it back.`);
+  });
+  $('layer-up').addEventListener('click', () => moveLayer(1));
+  $('layer-down').addEventListener('click', () => moveLayer(-1));
+  $('layer-opacity').addEventListener('input', event => {
+    S.opacityBefore ??= snapshot();
+    activeLayer().opacity = Number(event.target.value) / 100;
+    $('layer-opacity-value').value = `${event.target.value}%`;
+    scheduleComposite();
+  });
+  for (const type of ['change', 'pointerup', 'blur']) $('layer-opacity').addEventListener(type, endOpacityEdit);
+  $('layer-copy').addEventListener('click', duplicateLayer);
+  $('layer-brush').addEventListener('click', () => { const layer = activeLayer(); useAsBrush(layer.name, layer.strokes); });
+
+  canvas.addEventListener('pointerdown', event => {
+    if (busy() || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    if (event.pointerType === 'pen' && !S.penSeen) {
+      S.penSeen = true;
+      fn.flashTray?.('\u270f\ufe0f Pencil detected: your palm and fingers won\'t draw. Pressure works.');
+    }
+    if (S.penSeen && event.pointerType === 'touch') return;
+    if ($('starter-strip').classList.contains('show')) { S.startersDismissed = true; renderStarters(); }
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) document.activeElement.blur();
+    const point = normPoint(event);
+    if (S.tool === 'place' && S.placing) {
+      S.pointer = event.pointerId;
+      canvas.setPointerCapture(S.pointer);
+      S.placeDraft = { x0: point.x, y0: point.y, x1: point.x, y1: point.y };
+      fn.renderOverlay?.();
+      return;
+    }
+    if (S.tool === 'move') {
+      const selected = activeLayer();
+      const scaling = selected.visible && onHandle(selected, point);
+      const target = scaling ? selected : pickLayer(point);
+      if (!target) {
+        fn.flashTray?.('\u2725 Tap something you drew or placed to grab it. Scenery stays put (pick it in Layers to move it).');
+        return;
+      }
+      S.activeId = target.id;
+      renderLayersPanel();
+      const b = layerBounds(target);
+      S.pointer = event.pointerId;
+      canvas.setPointerCapture(S.pointer);
+      S.moving = {
+        layer: target, start: point, original: target.strokes, raster: target.raster,
+        mode: scaling ? 'scale' : 'move',
+        bounds: { x0: b.x / W, y0: b.y / H, x1: (b.x + b.w) / W, y1: (b.y + b.h) / H },
+        center: { x: b.x + b.w / 2, y: b.y + b.h / 2 }, before: snapshot(), changed: false,
+      };
+      return;
+    }
+    if (S.tool === 'stamp' && S.stamp) {
+      const layer = inkTarget();
+      if (!canDrawOn(layer)) return;
+      S.pointer = event.pointerId;
+      canvas.setPointerCapture(S.pointer);
+      pushUndo();
+      S.stamping = { layer, last: point, count: 0 };
+      S.stampHover = null;
+      placeStamp(point, false);
+      return;
+    }
+    const layer = S.tool === 'eraser' ? activeLayer() : inkTarget();
+    if (!canDrawOn(layer)) return;
+    S.pointer = event.pointerId;
+    canvas.setPointerCapture(S.pointer);
+    if (SHAPES.has(S.tool)) {
+      S.shapeDraft = { tool: S.tool, start: point, end: point, shift: event.shiftKey, t0: performance.now() };
+      fn.renderOverlay?.();
+      return;
+    }
+    pushUndo();
+    S.handStrokes++;
+    S.active = {
+      color: S.tool === 'eraser' ? '#000000' : $('ink').value,
+      width: Number($('width').value), points: [], erase: S.tool === 'eraser', fill: null, seq: nextSeq(),
+    };
+    S.activeStart = performance.now();
+    S.activeStrokeLayer = layer;
+    layer.strokes.push(S.active);
+    S.inkState = null;
+    appendPoint(event);
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerId !== S.pointer) return;
+    if (S.moving) {
+      const point = normPoint(event);
+      if (!S.moving.changed) {
+        if (Math.hypot((point.x - S.moving.start.x) * W, (point.y - S.moving.start.y) * H) < 2) return;
+        pushUndo(S.moving.before);
+        S.moving.changed = true;
+      }
+      if (S.moving.mode === 'scale') {
+        const { center } = S.moving;
+        const from = Math.hypot(S.moving.start.x * W - center.x, S.moving.start.y * H - center.y) || 1;
+        const k = Math.max(0.15, Math.min(6, Math.hypot(point.x * W - center.x, point.y * H - center.y) / from));
+        S.moving.layer.strokes = scaledStrokes(S.moving.original, center, k);
+        const r = S.moving.raster;
+        if (r) S.moving.layer.raster = { ...r, x: (center.x + (r.x * W - center.x) * k) / W, y: (center.y + (r.y * H - center.y) * k) / H, w: r.w * k, h: r.h * k };
+        S.moving.k = k;
+      } else {
+        const { bounds } = S.moving;
+        const dx = Math.max(-bounds.x0, Math.min(1 - bounds.x1, point.x - S.moving.start.x));
+        const dy = Math.max(-bounds.y0, Math.min(1 - bounds.y1, point.y - S.moving.start.y));
+        S.moving.layer.strokes = S.moving.original.map(stroke => ({
+          ...stroke, points: stroke.points.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })),
+        }));
+        if (S.moving.raster) S.moving.layer.raster = { ...S.moving.raster, x: S.moving.raster.x + dx, y: S.moving.raster.y + dy };
+        S.moving.dx = dx;
+        S.moving.dy = dy;
+      }
+      renderLayer(S.moving.layer);
+      scheduleComposite();
+      fn.renderOverlay?.();
+    } else if (S.placeDraft) {
+      const point = normPoint(event);
+      S.placeDraft.x1 = point.x;
+      S.placeDraft.y1 = point.y;
+      fn.renderOverlay?.();
+    } else if (S.shapeDraft) {
+      S.shapeDraft.end = normPoint(event);
+      S.shapeDraft.shift = event.shiftKey;
+      fn.renderOverlay?.();
+    } else if (S.stamping) {
+      const point = normPoint(event);
+      if (Math.hypot((point.x - S.stamping.last.x) * W, (point.y - S.stamping.last.y) * H) >= Math.max(12, stampSize() * 0.8)) {
+        S.stamping.last = point;
+        placeStamp(point, true);
+      }
+    } else if (S.active) {
+      const samples = event.getCoalescedEvents?.();
+      for (const sample of samples?.length ? samples : [event]) appendPoint(sample);
+    }
+  });
+
+  function finish(event) {
+    if (event.pointerId !== S.pointer) return;
+    S.pointer = null;
+    if (S.moving) {
+      const { layer, mode, changed } = S.moving;
+      S.moving = null;
+      if (changed) {
+        recount();
+        logEvent('artist', mode === 'scale' ? 'Resized' : 'Moved', layer.name);
+      }
+      renderLayersPanel();
+    } else if (S.placeDraft) {
+      const box = placementBox(S.placeDraft);
+      S.placeDraft = null;
+      fn.renderOverlay?.();
+      placeAsset(box);
+    } else if (S.shapeDraft) {
+      const stroke = shapeStroke(S.shapeDraft);
+      const started = S.shapeDraft.t0;
+      S.shapeDraft = null;
+      fn.renderOverlay?.();
+      if (stroke) stroke.ms = Math.round(performance.now() - started);
+      if (stroke && commitStrokes([stroke])) S.handStrokes++;
+    } else if (S.stamping) {
+      const { count } = S.stamping;
+      S.stamping = null;
+      if (count) logEvent('artist', 'Stamped', `${count} \u00d7 ${S.stamp.name}`);
+      renderLayersPanel();
+    } else if (S.active) {
+      endInk();
+      S.active.ms = Math.min(3_600_000, Math.round(performance.now() - S.activeStart));
+      S.active = null;
+      S.activeStrokeLayer = null;
+      renderLayersPanel();
+    }
+  }
+  canvas.addEventListener('pointerup', finish);
+  canvas.addEventListener('pointercancel', event => {
+    if (event.pointerId === S.pointer && (S.shapeDraft || S.placeDraft)) {
+      S.placeDraft = null;
+      S.shapeDraft = null;
+      fn.renderOverlay?.();
+    }
+    finish(event);
+  });
+  canvas.addEventListener('lostpointercapture', finish);
+
+  const touches = new Map();
+  let gesture = null;
+  function callOff() {
+    if (S.pointer !== null && canvas.hasPointerCapture(S.pointer)) canvas.releasePointerCapture(S.pointer);
+    const started = S.active || S.stamping || S.moving?.changed;
+    if (S.active) S.handStrokes = Math.max(0, S.handStrokes - 1);
+    S.pointer = null;
+    S.active = null;
+    S.activeStrokeLayer = null;
+    S.inkState = null;
+    S.stamping = null;
+    S.moving = null;
+    S.shapeDraft = null;
+    S.placeDraft = null;
+    if (started && S.undoStack.length) {
+      restore(S.undoStack.pop());
+      S.redoStack.splice(0, S.redoStack.length, ...S.redoBackup);
+      updateControls();
+    } else fn.renderOverlay?.();
+  }
+  canvas.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return;
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size < 2) return;
+    if (!gesture) { gesture = { fingers: touches.size, t0: performance.now(), moved: false }; callOff(); }
+    else gesture.fingers = Math.max(gesture.fingers, touches.size);
+  });
+  canvas.addEventListener('pointermove', event => {
+    const start = touches.get(event.pointerId);
+    if (gesture && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 14) gesture.moved = true;
+  });
+  const touchUp = event => {
+    if (!touches.delete(event.pointerId) || !gesture || touches.size) return;
+    const tap = !gesture.moved && performance.now() - gesture.t0 < 400;
+    if (tap && gesture.fingers === 2 && S.undoStack.length) { undo(); fn.flashTray?.('\u21b6 Undo \u00b7 two-finger tap'); }
+    else if (tap && gesture.fingers >= 3 && S.redoStack.length) { redo(); fn.flashTray?.('\u21b7 Redo \u00b7 three-finger tap'); }
+    gesture = null;
+  };
+  canvas.addEventListener('pointerup', touchUp);
+  canvas.addEventListener('pointercancel', touchUp);
+
+  const brushCursor = $('brush-cursor');
+  function placeBrushCursor(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    const frame = $('canvas-frame').getBoundingClientRect();
+    const size = Math.max(4, Number($('width').value) * rect.width / W);
+    brushCursor.style.setProperty('--size', `${size}px`);
+    brushCursor.style.setProperty('--ink', S.tool === 'eraser' ? '#64748b' : $('ink').value);
+    brushCursor.style.transform = `translate(${x - frame.left - size / 2}px, ${y - frame.top - size / 2}px)`;
+  }
+  const inkTool = () => S.tool === 'pen' || S.tool === 'eraser';
+  function showBrush(on) {
+    brushCursor.hidden = !on;
+    $('canvas-frame').classList.toggle('brushing', on);
+  }
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch' || !inkTool()) { showBrush(false); return; }
+    showBrush(true);
+    brushCursor.classList.toggle('erasing', S.tool === 'eraser');
+    placeBrushCursor(event.clientX, event.clientY);
+  });
+  canvas.addEventListener('pointerleave', () => showBrush(false));
+
+  let sizePreview = null;
+  $('width').addEventListener('input', () => {
+    if (!inkTool()) return;
+    const rect = canvas.getBoundingClientRect();
+    showBrush(true);
+    brushCursor.classList.add('preview');
+    placeBrushCursor(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    clearTimeout(sizePreview);
+    sizePreview = setTimeout(() => { showBrush(false); brushCursor.classList.remove('preview'); }, 700);
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (S.tool !== 'stamp' || !S.stamp || S.pointer !== null || event.pointerType === 'touch') return;
+    S.stampHover = normPoint(event);
+    fn.renderOverlay?.();
+  });
+  canvas.addEventListener('pointerleave', () => { if (S.stampHover) { S.stampHover = null; fn.renderOverlay?.(); } });
+
+  drawStampIcon($('stamp-icon'), kitStamp(KIT[0]));
+  $('kit-close').addEventListener('click', closeKit);
+  $('kit').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); closeKit(); } });
+
+  canvas.addEventListener('pointerdown', () => { if (S.pointer !== null) document.body.classList.add('inking'); });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => document.body.classList.remove('inking'));
+
+  document.querySelectorAll('.tool[data-tool]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.tool === 'stamp') { toggleKit(); return; }
+    setTool(button.dataset.tool);
+  }));
+  $('width').addEventListener('input', () => setWidth(Number($('width').value)));
+  for (const id of ['title', 'description']) $(id).addEventListener('input', () => { S.revision++; });
+  $('undo').addEventListener('click', undo);
+  $('redo').addEventListener('click', redo);
+  $('clear').addEventListener('click', () => clearCanvas());
+  $('download').addEventListener('click', () => {
+    const exported = document.createElement('canvas');
+    exported.width = W;
+    exported.height = H;
+    paintArtwork(exported.getContext('2d'));
+    exported.toBlob(blob => {
+      if (!blob) { message('drawing-status', 'PNG export failed. Please try again.', true); return; }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `${($('title').value.trim() || 'inkling').replace(/[^\w-]+/g, '-').toLowerCase()}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  });
+  window.addEventListener('beforeunload', event => {
+    if (S.revision !== S.savedRevision && S.revision !== S.draftRevision) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  document.addEventListener('fullscreenchange', () => requestAnimationFrame(fitFocus));
+  $('focus-toggle').addEventListener('click', () => setFocus(!document.body.classList.contains('focus-mode')));
+  addEventListener('resize', () => requestAnimationFrame(fitFocus));
+
+  document.querySelectorAll('#swatches .ink-dot').forEach(dot => dot.addEventListener('click', () => {
+    setInk(dot.dataset.color);
+    if (S.tool !== 'pen' && S.tool !== 'stamp' && !SHAPES.has(S.tool)) setTool('pen');
+  }));
+  $('ink').addEventListener('input', () => setInk($('ink').value));
+  $('layers-toggle').addEventListener('click', () => setLayersOpen(!$('layers-panel').classList.contains('open')));
+  $('layer-hud').addEventListener('click', () => {
+    if (matchMedia('(max-width: 899px)').matches) setLayersOpen(true);
+    else document.querySelectorAll('#layers-panel .layer.active').forEach(n => { n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse'); });
+  });
+
+  $('starters-open').addEventListener('click', () => { $('starters-sheet').showModal(); });
+  $('starters-close').addEventListener('click', () => $('starters-sheet').close());
+  $('starters-sheet').addEventListener('click', event => { if (event.target === $('starters-sheet')) $('starters-sheet').close(); });
+  $('starter-skip').addEventListener('click', () => { S.startersDismissed = true; renderStarters(); });
+  $('canvas-frame').addEventListener('dragover', event => {
+    if (!event.dataTransfer.types.includes('application/x-inkling-asset')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    $('canvas-frame').classList.add('drop-ok');
+  });
+  $('canvas-frame').addEventListener('dragleave', () => $('canvas-frame').classList.remove('drop-ok'));
+  $('canvas-frame').addEventListener('drop', event => {
+    $('canvas-frame').classList.remove('drop-ok');
+    const raw = event.dataTransfer.getData('application/x-inkling-asset');
+    if (!raw) return;
+    event.preventDefault();
+    const at = normPoint(event);
+    startPlacing(JSON.parse(raw), { x: at.x * W, y: at.y * H });
+  });
+  setInterval(() => { if (S.revision !== S.draftRevision) keepDraft(); }, 1500);
+}

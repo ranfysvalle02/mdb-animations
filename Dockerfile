@@ -8,6 +8,7 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt \
     && useradd --create-home --uid 10001 studio
 COPY backend backend
+COPY js js
 COPY studio.html studio.js studio.css og.png manifest.webmanifest sw.js ./
 COPY icons icons
 USER studio

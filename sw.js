@@ -1,8 +1,9 @@
 // Inkling's service worker: the studio opens with no signal, so you can draw in airplane mode.
 // Only the app shell is cached. Your library, AI, search, and exports are never served from a cache.
-const VERSION = 'inkling-shell-v8';
-const SHELL = ['/', '/studio.css', '/studio.js', '/manifest.webmanifest',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
+const VERSION = 'inkling-shell-v9';
+const SHELL = ['/', '/studio.css', '/studio.js',
+  '/js/core.js', '/js/render.js', '/js/canvas.js', '/js/ai-flows.js', '/js/library.js', '/js/asset.js', '/js/shell.js',
+  '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

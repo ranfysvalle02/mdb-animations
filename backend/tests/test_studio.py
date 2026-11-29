@@ -114,6 +114,9 @@ def test_only_intended_static_files_are_served(client):
     http, _ = client
     assert http.get("/studio").status_code == 200
     assert http.get("/studio.js").headers["content-type"].startswith("text/javascript")
+    assert http.get("/js/core.js").headers["content-type"].startswith("text/javascript")
+    assert http.get("/js/nonexistent.js").status_code == 404
+    assert http.get("/js/..%2Fstudio.js").status_code in (404, 422)
     assert http.get("/.env").status_code == 404
     assert http.get("/backend/main.py").status_code == 404
 

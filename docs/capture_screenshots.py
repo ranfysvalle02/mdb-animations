@@ -53,7 +53,7 @@ def hide_starters(page: Page) -> None:
 
 
 def card(page: Page, title: str):
-    return page.locator(".card", has=page.locator("strong", has_text=re.compile(f"^{re.escape(title)}$"))).first
+    return page.locator(".card", has=page.locator(".card-title", has_text=re.compile(f"^{re.escape(title)}$"))).first
 
 
 def doodle(page: Page, strokes: list[list[tuple[float, float]]]) -> None:
@@ -89,6 +89,10 @@ def home(page: Page) -> None:
 def open_asset(page: Page, asset: str) -> None:
     """An asset's page: tap its picture in Your assets."""
     home(page)
+    if page.locator("#lenses:not([hidden])").count():
+        page.click("#browse")
+        page.wait_for_selector("#lenses[hidden]", state="attached")
+        page.wait_for_selector(".card")
     top(page, "#library-heading", 70)
     card(page, asset).locator(".thumb-button").click()
     page.wait_for_selector("#asset-page[open]")

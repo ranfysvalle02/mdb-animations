@@ -17,7 +17,7 @@ Curious how it works? **☰ › Under the hood** explains every moving part in p
 | # | Tutorial | You'll learn |
 | --- | --- | --- |
 | 1 | [Your studio in 30 seconds](#1-your-studio-in-30-seconds) | Sign up, pick the demo library |
-| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Spark, tracing a picture |
+| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Starter pack, Spark |
 | 3 | [AI as your tool](#3-ai-as-your-tool) | Reference, Moment, and Refine: previews you keep or skip |
 | 4 | [Save it, grow a cast](#4-save-it-grow-a-cast) | Auto descriptions, the duplicate check, versions, the sparks shelf, variations |
 | 5 | [Find it, browse it](#5-find-it-browse-it) | Four perspectives; words, a sketch, a picture, an asset; Patterns |
@@ -69,13 +69,15 @@ again: it's the next version, and anything you drew here stays on top.
 
 ![A painted PSD, brought in layer for layer](screenshots/03b-bring-in.png)
 
-**✎ Trace an image** (top right of the studio) is the other way in: a scan or a photo of your sketchbook becomes
-editable strokes, right in your browser.
+**✦ Starter pack.** Want a head start? Tap **Starter pack** on the home launcher (or open **Starter assets** in your
+library) to browse 23 pre-baked, multi-layer characters, props, effects, and backdrops. Search by keyword, check the
+ones you want, and import them into your ecosystem in one tap—or click any card to remix it on the canvas.
 
 ## 3. AI as your tool
 
-Every AI tool is a preview first: **Keep** (Enter), **👁 Hold to compare**, **↻** another try, or **Skip** (Esc). After
-you keep one, **↶ Undo** puts everything back exactly as it was, and every AI stroke stays marked as AI, forever.
+Every AI tool keeps to its lane—Spark, Moment, and Refine are previews first (**Keep** with Enter, **👁 Hold to compare**,
+**↻** another try, or **Skip** with Esc), while **✋ Reference** opens side-by-side beside your drawing. After
+you keep a draft, **↶ Undo** puts everything back exactly as it was, and every AI stroke stays marked as AI, forever.
 
 **✦ Refine** cleans up your lines:
 
@@ -88,11 +90,12 @@ you keep one, **↶ Undo** puts everything back exactly as it was, and every AI 
 
 Every stroke Refine adds or reshapes is marked as touched by AI; every stroke it leaves alone stays exactly as you drew it.
 
-**✋ Reference** draws a part you need, in your style. Pick the layer whose style it should match and say what you need:
-*"its paw, seen from below"*, *"a left fist"*, *"the ear from behind"*. AI draws just that part; the studio traces it
-into strokes in **your** ink, on its own layer beside your work. Look at it, trace it, move it (`V`), or delete it.
+**✋ Reference** shows a part you need, side-by-side beside your canvas. Pick the layer whose style it should match and
+say what you need: *"its paw, seen from below"*, *"a left fist"*, *"the ear from behind"*. AI draws a clean visual
+reference sheet in the **AI rail** next to your paper (or tap **Pin photo** to pin a photo from your device)—never
+traced onto your art. Keep it on the asset's Sparks shelf or tap **Another**.
 
-![AI Reference: a paw in the artist's style, beside their doodle](screenshots/04c-reference.png)
+![AI Reference: a paw in the artist's style, pinned side-by-side beside the doodle](screenshots/04c-reference.png)
 
 **🎬 Moment** puts your drawing somewhere: *"napping on a sunny windowsill"*, *"on a stormy pier at night"*. Your own
 pixels are pasted back over the result, so your lines are untouched. **Keep backdrop** traces the scene into its own
@@ -114,7 +117,10 @@ bottom layer; **⤓ PNG** downloads the full-color picture, which is also kept w
 
 ![The sparks shelf: a moment and a reference, kept with the asset](screenshots/09b-sparks-shelf.png)
 
-![Your library: every asset, latest first, filterable by how it was made](screenshots/05-library.png)
+![Your library: every asset, latest first, filterable, sortable, and ready for multi-select](screenshots/05-library.png)
+
+Use the type pills, sort selector, or **Select** (or hover a card's checkbox and `Shift+Click` a range) to re-type,
+add tags, bulk-delete, or clear your library at once.
 
 ## 5. Find it, browse it
 
@@ -125,7 +131,7 @@ fox, and it comes first in every view.
 ![One query, four perspectives, blended](screenshots/06-perspectives.png)
 
 - Switch perspectives with the tabs: **✦ Blended** (all four, fused by rank), **◐ Whole**, **👁 Looks like**, **💬 Means**,
-  **# Tagged**. Each card shows where it ranked in every view (`◐ 1 · 👁 3 · 💬 1 · # 2`).
+  **# Tagged**. Each card shows its similarity score meter and where it ranked in every view (`◐ 1 · 👁 3 · 💬 1 · # 2`).
 - **✏️ Search with my drawing**: the canvas becomes the query. **🖼 Search with a picture**: a photo or a reference.
   Words in the box come along with either, as one query (*your doodle + "with whiskers"*).
 - **◎ Similar** on any asset uses its own four vectors as the query: no new embedding at all.
