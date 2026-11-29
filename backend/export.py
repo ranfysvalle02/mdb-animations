@@ -6,7 +6,7 @@
   masks over the strokes drawn before them, and hidden layers stay in the file, hidden. AI strokes carry
   ``class="ai"`` so provenance survives the trip.
 - **PSD**: layered raster (Photoshop, Harmony, Adobe Animate, TVPaint, Clip Studio, Krita, OpenToonz), one pixel
-  layer per Inkling layer, with its name, opacity, and visibility. Written here directly, with Photoshop's own
+  layer per Underdraw layer, with its name, opacity, and visibility. Written here directly, with Photoshop's own
   default compression (PackBits RLE), each layer trimmed to its ink.
 - **ORA**: OpenRaster (Krita, GIMP, MyPaint): a zip of layer PNGs and a stack.xml.
 - **PNG**: the visible drawing on transparency, the full canvas (keeps registration across assets) or trimmed.
@@ -131,7 +131,7 @@ def to_svg(layers: list[Layer], meta: dict, *, scale: float = 1, trim: bool = Fa
     head = (f'<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" '
             f'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" version="1.1" '
             f'width="{_num(w * scale)}" height="{_num(h * scale)}" viewBox="{x} {y} {w} {h}">\n'
-            f"<title>{escape(meta.get('name', 'Inkling asset'))}</title>\n")
+            f"<title>{escape(meta.get('name', 'Underdraw asset'))}</title>\n")
     if meta.get("description"):
         head += f"<desc>{escape(meta['description'])}</desc>\n"
     head += f"<metadata>{escape(json.dumps(summary_meta(meta), ensure_ascii=False))}</metadata>\n"
@@ -289,7 +289,7 @@ def metadata(layers: list[Layer], meta: dict, scale: float) -> dict:
     return {
         **{key: meta.get(key) for key in ("name", "type", "description", "tags", "version", "id") if meta.get(key) is not None},
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "exported_by": "Inkling",
+        "exported_by": "Underdraw",
         "canvas": {"width": CANVAS_WIDTH, "height": CANVAS_HEIGHT, "scale": scale,
                    "pixels": [round(CANVAS_WIDTH * scale), round(CANVAS_HEIGHT * scale)]},
         "layers": [{"name": layer.name, "visible": layer.visible, "opacity": layer.opacity,
@@ -303,15 +303,15 @@ def metadata(layers: list[Layer], meta: dict, scale: float) -> dict:
     }
 
 
-README = """{name}: exported from Inkling
+README = """{name}: exported from Underdraw
 
 {base}.svg     Vector, one group per layer. Adobe Animate, Toon Boom Harmony, OpenToonz, Illustrator, Inkscape.
 {base}.psd     Layered raster ({pixels}). Photoshop, Harmony, Animate, TVPaint, Clip Studio Paint, Krita, OpenToonz.
 {base}.ora     OpenRaster layers. Krita, GIMP, MyPaint.
-{base}.png     The visible drawing on transparency, full canvas (registration matches every Inkling asset).
+{base}.png     The visible drawing on transparency, full canvas (registration matches every Underdraw asset).
 {base}-trimmed.png   The same, trimmed to the ink.
 layers/        One transparent full-canvas PNG per layer (cut-out rigs, compositing, After Effects).
-strokes.json   Inkling's native layered strokes (points, pen pressure, drawing order, provenance).
+strokes.json   Underdraw's native layered strokes (points, pen pressure, drawing order, provenance).
 metadata.json  Name, type, description, tags, version, art math, and who made which strokes.
 
 Every canvas is {width} x {height} at scale {scale}. Strokes marked "ai" (class="ai" in the SVG) were drafted by AI

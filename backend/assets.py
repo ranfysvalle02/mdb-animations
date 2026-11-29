@@ -383,7 +383,7 @@ class Assets(Scoped):
         return PILImage.open(io.BytesIO(data)) if data else None
 
     def ingest_layers(self, parsed: Parsed) -> list[Layer]:
-        """The file's layers on Inkling's shared canvas: the document fitted (whole, centered), each layer's pixels
+        """The file's layers on Underdraw's shared canvas: the document fitted (whole, centered), each layer's pixels
         stored once and placed exactly where they were painted."""
         width, height = parsed.stored_size
         fit = min(CANVAS_WIDTH / width, CANVAS_HEIGHT / height)

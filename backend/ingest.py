@@ -5,7 +5,7 @@
 - **ORA**: OpenRaster, from Krita, GIMP, and MyPaint.
 - **PNG, JPEG, WebP**: one layer.
 
-Nothing is traced or redrawn: Inkling keeps the pixels and places them on its shared canvas, where the artist can draw
+Nothing is traced or redrawn: Underdraw keeps the pixels and places them on its shared canvas, where the artist can draw
 over them, ask AI for a spark, a reference, or a moment, and find them again from every perspective.
 """
 
@@ -68,7 +68,7 @@ def sniff(data: bytes, filename: str) -> str:
         return "jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "webp"
-    raise IngestError("Inkling brings in PSD, OpenRaster (.ora), PNG, JPEG, and WebP files.")
+    raise IngestError("Underdraw brings in PSD, OpenRaster (.ora), PNG, JPEG, and WebP files.")
 
 
 def trimmed(image: PILImage.Image, left: int = 0, top: int = 0) -> tuple[PILImage.Image, int, int] | None:

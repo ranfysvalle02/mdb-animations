@@ -1,7 +1,7 @@
 # Render Blueprint: New > Blueprint > pick this repo. See docs/deploy-render.md.
 services:
   - type: web
-    name: inkling
+    name: inkling            # the existing Render service's id; renaming it here would make Render create a new service
     runtime: docker
     dockerfilePath: ./Dockerfile
     plan: starter            # "free" works too, but sleeps when idle (first visit then takes ~1 min)
@@ -9,7 +9,7 @@ services:
     autoDeploy: true
     envVars:
       # Secrets: Render asks for these when you create the Blueprint.
-      - key: MONGODB_URI     # hosted Atlas (free M0 works: Inkling uses 1 vector index)
+      - key: MONGODB_URI     # hosted Atlas (free M0 works: Underdraw uses 1 vector index)
         sync: false
       - key: VOYAGE_API_KEY
         sync: false
@@ -23,21 +23,21 @@ services:
       - key: MSTASH_API
         value: https://m-stash.onrender.com
       # Runtime
-      - key: MONGODB_DB
+      - key: MONGODB_DB      # the live library's database (predates the rebrand; changing it starts an empty one)
         value: inkling
-      - key: INKLING_SETUP_ON_START   # build collections + vector indexes in the background on boot (default on)
+      - key: UNDERDRAW_SETUP_ON_START   # build collections + vector indexes in the background on boot (default on)
         value: "1"
-      - key: INKLING_SEED_DEMO        # seed the shared demo library once (default on; Voyage calls on first boot only)
+      - key: UNDERDRAW_SEED_DEMO        # seed the shared demo library once (default on; Voyage calls on first boot only)
         value: "1"
       - key: PUBLIC_URL               # the custom domain: canonical URL, link previews, sitemap (else *.onrender.com)
-        value: https://inkling.oblivio-company.com
+        value: https://underdraw.oblivio-company.com
       - key: TRUST_PROXY              # Render terminates TLS: honor X-Forwarded-Proto/For
         value: "1"
-      - key: INKLING_SERVICE_KEY      # internal scripts' key (loopback only)
+      - key: UNDERDRAW_SERVICE_KEY      # internal scripts' key (loopback only)
         generateValue: true
-      - key: INKLING_AI_PER_HOUR      # Gemini drafts per member per hour (0 = unlimited)
+      - key: UNDERDRAW_AI_PER_HOUR      # Gemini drafts per member per hour (0 = unlimited)
         value: "60"
-      - key: INKLING_EMBEDS_PER_HOUR  # Voyage saves + searches per member per hour
+      - key: UNDERDRAW_EMBEDS_PER_HOUR  # Voyage saves + searches per member per hour
         value: "600"
       - key: SIMILAR_ASSET_MIN_SCORE
         value: "0.75"

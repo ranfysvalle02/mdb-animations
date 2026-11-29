@@ -102,7 +102,7 @@ class Layer(BaseModel):
     strokes: list[Stroke] = Field(default_factory=list, max_length=MAX_STROKES)
     # Only placed layers carry a link; plain layers stay exactly as they were before assets existed.
     asset: AssetLink | None = Field(default=None, exclude_if=lambda value: value is None)
-    # Imported layers keep their pixels exactly as painted; strokes drawn here in Inkling go on top (erasers cut both).
+    # Imported layers keep their pixels exactly as painted; strokes drawn here in Underdraw go on top (erasers cut both).
     raster: RasterRef | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property

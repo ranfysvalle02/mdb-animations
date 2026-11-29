@@ -28,7 +28,8 @@ from PIL import Image as PILImage, UnidentifiedImageError
 from backend import boot
 from backend.ai import AIError, AIUnavailable, Sparks
 from backend.assets import AssetError, Assets
-from backend.auth import DEMO_OWNER, SESSION_COOKIE, AuthError, AuthUnavailable, Budget, MStash, OpenAuth, Throttle, jwt_claims, service_owner
+from backend.auth import (DEMO_OWNER, LEGACY_SESSION_COOKIE, SESSION_COOKIE, AuthError, AuthUnavailable, Budget, MStash, OpenAuth,
+                          Throttle, jwt_claims, service_owner, setting)
 from backend.export import FORMATS, export
 from backend import ingest
 from backend.assets import asset_summary, name_from_file, pixel_signature
@@ -59,7 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         library.close()
 
 
-app = FastAPI(title="Inkling", lifespan=lifespan)
+app = FastAPI(title="Underdraw", lifespan=lifespan)
 
 
 async def service_error(request: Request, exc: Exception) -> JSONResponse:
@@ -110,8 +111,8 @@ def is_https(request: Request) -> bool:
 
 # Billable work, metered per member per hour (0 = unlimited). Gemini drafts are the expensive kind;
 # Voyage embeds every save and every search by words, by drawing, or by picture (look-alikes reuse stored vectors).
-AI_BUDGET = Budget("ai", "AI drafts", int(os.environ.get("INKLING_AI_PER_HOUR", "60")))
-EMBED_BUDGET = Budget("embeds", "saves and searches", int(os.environ.get("INKLING_EMBEDS_PER_HOUR", "600")))
+AI_BUDGET = Budget("ai", "AI drafts", int(setting("AI_PER_HOUR", "60")))
+EMBED_BUDGET = Budget("embeds", "saves and searches", int(setting("EMBEDS_PER_HOUR", "600")))
 _ID = r"[0-9a-fA-F-]{36}"
 METERED = [
     (AI_BUDGET, "POST", re.compile(r"/api/(sparks/(idea|reference|moment|sketch|refine)|describe|assets/" + _ID + r"/variations(/plan)?)")),
@@ -140,7 +141,7 @@ def session_token(request: Request) -> str:
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
         return header[7:].strip()
-    return request.cookies.get(SESSION_COOKIE, "")
+    return request.cookies.get(SESSION_COOKIE) or request.cookies.get(LEGACY_SESSION_COOKIE, "")
 
 
 @app.middleware("http")
@@ -282,6 +283,7 @@ async def open_session(request: Request, token: str, **extra) -> JSONResponse:
     lifetime = int(float(jwt_claims(token).get("exp", 0)) - time.time()) if not isinstance(request.app.state.auth, OpenAuth) else 86400
     response.set_cookie(SESSION_COOKIE, token, max_age=max(60, min(lifetime, 7 * 86400)), httponly=True,
                         samesite="strict", secure=is_https(request), path="/")
+    response.delete_cookie(LEGACY_SESSION_COOKIE, path="/", samesite="strict", httponly=True)
     return response
 
 
@@ -312,7 +314,7 @@ async def log_in(request: Request) -> JSONResponse:
 
 @app.post("/api/session")
 async def start_session(request: Request) -> JSONResponse:
-    """Trade an m-stash token minted elsewhere (e.g. by mstash.js) for an Inkling session."""
+    """Trade an m-stash token minted elsewhere (e.g. by mstash.js) for an Underdraw session."""
     body = await read_json(request, SessionRequest)
     return await open_session(request, body.token)
 
@@ -326,6 +328,7 @@ def get_session(request: Request) -> dict:
 def end_session() -> Response:
     response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE, path="/", samesite="strict", httponly=True)
+    response.delete_cookie(LEGACY_SESSION_COOKIE, path="/", samesite="strict", httponly=True)
     return response
 
 
@@ -610,7 +613,7 @@ async def update_asset(request: Request, asset_id: UUID) -> dict:
     return {**saved, "tags_status": status}
 
 
-# ---------------------------------------------------------------- ingest: Inkling as the asset brain beside your tools
+# ---------------------------------------------------------------- ingest: Underdraw as the asset brain beside your tools
 @app.exception_handler(ingest.IngestError)
 async def ingest_error(request: Request, exc: ingest.IngestError) -> JSONResponse:
     return JSONResponse(status_code=422, content={"detail": str(exc)})
@@ -648,7 +651,7 @@ async def import_file(request: Request) -> dict:
     """Bring in a file from the artist's own tools (PSD, OpenRaster, PNG, JPEG, WebP) as an asset, every layer's pixels
     exactly as painted: named, described, embedded four ways, and searchable. Send the raw file as the body and its name
     in ``X-Filename``. The same file name again makes the asset's next version (``status: "version"``), keeping the
-    layers drawn in Inkling on top; an unchanged file changes nothing (``status: "unchanged"``)."""
+    layers drawn in Underdraw on top; an unchanged file changes nothing (``status: "unchanged"``)."""
     filename = urllib.parse.unquote(request.headers.get("x-filename", "")).replace("/", "_").replace("\\", "_").strip()[:200] or "artwork"
     body = bytearray()
     async for chunk in request.stream():
@@ -666,7 +669,7 @@ async def import_file(request: Request) -> dict:
     if previous:
         if pixel_signature(previous["layers"]) == pixel_signature(layers):
             return {"status": "unchanged", "asset": asset_summary(previous), "imported": report}
-        # Layers drawn in Inkling (no imported pixels) stay, on top of the file's new pixels.
+        # Layers drawn in Underdraw (no imported pixels) stay, on top of the file's new pixels.
         kept = [Layer.model_validate(layer) for layer in previous["layers"] if not layer.get("raster")]
         stack = (layers + kept)[-MAX_LAYERS:]
         asset = Asset(name=previous["name"], type=previous["type"], description=previous.get("description", ""), tags=previous.get("tags", []),

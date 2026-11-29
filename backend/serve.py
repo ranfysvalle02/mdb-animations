@@ -6,7 +6,7 @@ Atlas cluster takes minutes. So the server starts first, then a background threa
 1. creates the collections and vector indexes (idempotent: existing data and indexes are kept);
 2. seeds the shared demo library once, when it doesn't exist yet (billable Voyage calls, first time only).
 
-/api/ready reports each phase. Opt out with INKLING_SETUP_ON_START=0 or INKLING_SEED_DEMO=0
+/api/ready reports each phase. Opt out with UNDERDRAW_SETUP_ON_START=0 or UNDERDRAW_SEED_DEMO=0
 (Docker Compose runs setup as its own job, so it can skip step 1).
 """
 
@@ -21,13 +21,14 @@ import urllib.request
 import uvicorn
 
 from backend import boot
+from backend.auth import setting
 
 PORT = int(os.environ.get("PORT", "8000"))
-log = logging.getLogger("inkling.boot")
+log = logging.getLogger("underdraw.boot")
 
 
 def flag(name: str, default: bool = True) -> bool:
-    value = os.environ.get(name, "").strip().lower()
+    value = setting(name).strip().lower()
     return default if not value else value in ("1", "true", "yes", "on")
 
 
@@ -60,7 +61,7 @@ def seed_demo() -> None:
 
 
 def background() -> None:
-    if flag("INKLING_SETUP_ON_START"):
+    if flag("SETUP_ON_START"):
         boot.set_phase("indexing", "Building search indexes. On a new Atlas cluster this takes 1-3 minutes.")
         try:
             from backend.setup import main as setup
@@ -71,7 +72,7 @@ def background() -> None:
             print(f"Index setup failed: {boot.phase()['detail']}", flush=True)
             traceback.print_exc(limit=2)
             return
-    if flag("INKLING_SEED_DEMO") and wait_for_api():
+    if flag("SEED_DEMO") and wait_for_api():
         boot.set_phase("seeding", "Preparing the demo library (first boot only).")
         try:
             seed_demo()
@@ -88,7 +89,7 @@ def main() -> None:
     for module in ("backend.setup", "backend.seed_demo", "backend.library", "backend.assets"):
         importlib.import_module(module)
 
-    threading.Thread(target=background, name="inkling-boot", daemon=True).start()
+    threading.Thread(target=background, name="underdraw-boot", daemon=True).start()
     uvicorn.run(app, host="0.0.0.0", port=PORT, workers=1, timeout_keep_alive=30)
 
 

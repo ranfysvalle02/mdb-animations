@@ -128,8 +128,8 @@ def test_api_requires_a_session_and_binds_every_call_to_its_owner(signed):
 
 
 def test_service_key_is_refused_from_outside_the_container(signed, monkeypatch):
-    monkeypatch.setenv("INKLING_SERVICE_KEY", "k" * 32)
-    response = signed.get("/api/assets", headers={"X-Inkling-Service": "k" * 32, "X-Inkling-Owner": "demo"})
+    monkeypatch.setenv("UNDERDRAW_SERVICE_KEY", "k" * 32)
+    response = signed.get("/api/assets", headers={"X-Underdraw-Service": "k" * 32, "X-Underdraw-Owner": "demo"})
     assert response.status_code == 401  # the test client isn't loopback
 
 
@@ -143,6 +143,20 @@ def test_session_cookie_is_httponly_strict_and_signs_later_calls_in(signed):
     assert signed.delete("/api/session").status_code == 204
     signed.cookies.clear()
     assert signed.get("/api/session").status_code == 401
+
+
+def test_pre_rebrand_sessions_and_settings_still_work(signed, monkeypatch):
+    from backend.auth import LEGACY_SESSION_COOKIE, setting
+
+    signed.assets.counts.return_value = {"assets": 0}
+    signed.cookies.set(LEGACY_SESSION_COOKIE, GOOD)
+    assert signed.get("/api/session").status_code == 200  # an old cookie keeps the artist signed in
+    signed.cookies.clear()
+    monkeypatch.delenv("UNDERDRAW_AI_PER_HOUR", raising=False)
+    monkeypatch.setenv("INKLING_AI_PER_HOUR", "7")
+    assert setting("AI_PER_HOUR") == "7"  # existing deployments' variables still apply
+    monkeypatch.setenv("UNDERDRAW_AI_PER_HOUR", "9")
+    assert setting("AI_PER_HOUR") == "9"  # the new name wins
 
 
 def test_signup_and_login_keep_the_token_out_of_page_scripts(signed):
@@ -249,7 +263,7 @@ def test_sign_ins_are_also_limited_per_account(signed, monkeypatch):
 
 
 def test_the_root_url_is_the_studio(signed):
-    assert "inkling" in signed.get("/").text.lower()
+    assert "underdraw" in signed.get("/").text.lower()
     assert signed.get("/playground").status_code == 404  # the old animation playground is gone
 
 
@@ -297,21 +311,21 @@ def test_link_previews_use_absolute_urls_and_escape_the_host(signed, monkeypatch
     monkeypatch.delenv("RENDER_EXTERNAL_URL", raising=False)
     page = signed.get("/", headers={"Host": 'evil.test"><script>'}).text
     assert "__ORIGIN__" not in page and "<script>\"" not in page and "&quot;&gt;&lt;script&gt;" in page
-    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://inkling.onrender.com")
+    monkeypatch.setenv("RENDER_EXTERNAL_URL", "https://underdraw.onrender.com")
     page = signed.get("/").text
-    assert '<meta property="og:image" content="https://inkling.onrender.com/og.png">' in page
+    assert '<meta property="og:image" content="https://underdraw.onrender.com/og.png">' in page
     image = signed.get("/og.png")
     assert image.status_code == 200 and image.headers["content-type"] == "image/png"
 
 
 def test_crawlers_get_a_sitemap_and_stay_out_of_the_api(client, monkeypatch):
-    monkeypatch.setenv("PUBLIC_URL", "https://inkling.example")
+    monkeypatch.setenv("PUBLIC_URL", "https://underdraw.example")
     client, _ = client  # signed out, like a crawler
     robots = client.get("/robots.txt")
     assert robots.status_code == 200 and "Disallow: /api/" in robots.text
-    assert "Sitemap: https://inkling.example/sitemap.xml" in robots.text
+    assert "Sitemap: https://underdraw.example/sitemap.xml" in robots.text
     sitemap = client.get("/sitemap.xml")
-    assert sitemap.status_code == 200 and "<loc>https://inkling.example/</loc>" in sitemap.text
+    assert sitemap.status_code == 200 and "<loc>https://underdraw.example/</loc>" in sitemap.text
 
 
 def test_hosts_can_probe_with_head(signed):
@@ -336,6 +350,7 @@ def test_the_installable_app_ships_a_manifest_icons_and_a_root_scoped_worker(cli
     client, _ = client  # signed out: the shell must load with no session (and no signal)
     manifest = client.get("/manifest.webmanifest")
     assert manifest.status_code == 200 and manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.json()["short_name"] == "Underdraw"
     for icon in manifest.json()["icons"]:
         image = client.get(icon["src"])
         assert image.status_code == 200 and image.headers["content-type"] == "image/png"

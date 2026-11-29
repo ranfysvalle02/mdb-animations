@@ -2,7 +2,7 @@
 
     python docs/make_icons.py
 
-The ink drop and its spark on Inkling's paper. "Maskable" keeps the mark inside the 80% safe zone so
+The ink drop and its spark on Underdraw's paper. "Maskable" keeps the mark inside the 80% safe zone so
 Android can crop it to any shape.
 """
 

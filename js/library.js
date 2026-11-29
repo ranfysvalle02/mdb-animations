@@ -197,7 +197,7 @@ function assetCard(item) {
   thumb.append(check);
   thumb.draggable = true;
   thumb.addEventListener('dragstart', event => {
-    event.dataTransfer.setData('application/x-inkling-asset', JSON.stringify({ id: item.id, name: item.name }));
+    event.dataTransfer.setData('application/x-underdraw-asset', JSON.stringify({ id: item.id, name: item.name }));
     event.dataTransfer.effectAllowed = 'copy';
   });
   card.append(thumb, text, actions);

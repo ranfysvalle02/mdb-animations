@@ -1,10 +1,10 @@
-# ✦ Inkling: AI that works for your pencil
+# ✦ Underdraw: AI that works for your pencil
 
-[![CI](https://github.com/ranfysvalle02/inkling/actions/workflows/ci.yml/badge.svg)](https://github.com/ranfysvalle02/inkling/actions/workflows/ci.yml)
+[![CI](https://github.com/ranfysvalle02/underdraw/actions/workflows/ci.yml/badge.svg)](https://github.com/ranfysvalle02/underdraw/actions/workflows/ci.yml)
 
-> **inkling** /ˈɪŋklɪŋ/ *n.* a slight hint or suggestion.
+> **underdraw** *n.* a preparatory drawing beneath a finished work.
 
-**[✦ Try it live: inkling.oblivio-company.com](https://inkling.oblivio-company.com)**
+**[✦ Try Underdraw live: underdraw.oblivio-company.com](https://underdraw.oblivio-company.com)**
 
 **Your pencil makes the art. AI sparks it. Voyage finds the patterns.**
 
@@ -12,7 +12,7 @@
 ever taking the pencil, and [We Built an Animation Studio in Three Days. Then We Deleted It.](blog-2.md), on
 overreaching on purpose and finding the one thing worth keeping.
 
-Inkling is the asset brain for 2D animation (characters, props, backdrops). Its whole world is the asset: making one
+Underdraw is the asset brain for 2D animation (characters, props, backdrops). Its whole world is the asset: making one
 (here, or in the painting app you love, then dropping the PSD in), finding it again, browsing what you've built, and
 taking it into the software you already use. Three ideas:
 
@@ -35,10 +35,10 @@ taking it into the software you already use. Three ideas:
 
 ## Ethos: one thing, done all the way
 
-Inkling does one thing: **the asset**. Not a scene editor, not a timeline, not a prompt box that hands back finished
+Underdraw does one thing: **the asset**. Not a scene editor, not a timeline, not a prompt box that hands back finished
 art. The most atomic unit of an animation, made by an artist, made findable, and handed off clean.
 
-**Clear boundaries, distinct roles.** Systems rot when one layer reaches into another's job. So each part of Inkling
+**Clear boundaries, distinct roles.** Systems rot when one layer reaches into another's job. So each part of Underdraw
 owns exactly one, and stops at its edge:
 
 | | Owns | Never |
@@ -49,7 +49,7 @@ owns exactly one, and stops at its edge:
 | ◆ **MongoDB Atlas** | the asset: one private document per asset, every version | lets a query leave your account |
 | ⤓ **Your animation software** | animation | gets a flattened, unnamed picture: layers arrive named, on one shared canvas |
 
-That last row is the Stripe lesson: master your layer and leave the rest to the tools built for it. Inkling doesn't
+That last row is the Stripe lesson: master your layer and leave the rest to the tools built for it. Underdraw doesn't
 try to be your timeline. Animation will come back later, rebuilt on top of great assets, not instead of them.
 
 **One native shape.** An asset is one document: its layers and strokes (pressure, drawing order, who made each), its
@@ -80,7 +80,7 @@ the paper puts them away.
 WebP. Every layer comes in by name, opacity, and visibility, its **pixels exactly as painted** (never traced, never
 redrawn), and the file becomes an asset: named after the file (*fox_final_v3.psd* is "Fox"), typed, described, and
 tagged by Gemini, embedded four ways by Voyage, searchable at once. Keep painting in your app and drop the same file
-again: it's the asset's **next version**, and the layers you drew here in Inkling stay on top. An unchanged file
+again: it's the asset's **next version**, and the layers you drew here in Underdraw stay on top. An unchanged file
 changes nothing. Draw over imported layers, ask for a spark, a reference in their style, or a moment; export them
 back out as PSD, ORA, SVG (pixels embedded), or PNG.
 
@@ -166,7 +166,7 @@ hundred assets take well under a second):
 | Format | What's in it | Opens in |
 | --- | --- | --- |
 | **SVG** | One `<g>` per layer (Inkscape layer markup), named, with opacity and visibility. Strokes stay editable centerline paths; pen pressure becomes runs of equal width, exactly as the studio paints them. Erasers become masks; AI strokes carry `class="ai"`. | Adobe Animate, Toon Boom Harmony, OpenToonz, Illustrator, Inkscape |
-| **PSD** | One pixel layer per Inkling layer (name, opacity, hidden), trimmed to its ink, PackBits-compressed, with a merged preview | Photoshop, Harmony, Animate, TVPaint, Clip Studio Paint, Krita, OpenToonz |
+| **PSD** | One pixel layer per Underdraw layer (name, opacity, hidden), trimmed to its ink, PackBits-compressed, with a merged preview | Photoshop, Harmony, Animate, TVPaint, Clip Studio Paint, Krita, OpenToonz |
 | **ORA** | OpenRaster: layer PNGs + `stack.xml` | Krita, GIMP, MyPaint |
 | **PNG** | The visible drawing on transparency, full canvas or trimmed | anything |
 | **ZIP** | All of the above, one transparent PNG per layer, `strokes.json` (the native layered strokes), `metadata.json` (name, tags, description, version, art math, who made which strokes, the history), and a README | your pipeline |
@@ -213,7 +213,7 @@ rockets, a flying saucer, a moon and a pizza that rhyme, a pine, hills, a skylin
 Compose runs the official `mongodb/mongodb-atlas-local:8.0` image, then an idempotent setup job (collections, the
 vector index, a TTL index for unkept sparks, a one-time adoption of old "ideas" as assets, and a one-time re-embedding
 of assets saved before they had per-view vectors), then the studio. To use a
-hosted Atlas cluster instead, set `MONGODB_URI` in `.env` (Inkling needs 1 vector index, so the free M0 tier works).
+hosted Atlas cluster instead, set `MONGODB_URI` in `.env` (Underdraw needs 1 vector index, so the free M0 tier works).
 To deploy: [Render + hosted Atlas, step by step](docs/deploy-render.md). To learn the studio: [the guided tour](docs/TUTORIALS.md).
 
 **Checks:**
@@ -278,8 +278,8 @@ FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Mome
 - **Magic Extract runs locally in the browser.** [`js/magic.js`](js/magic.js) lazy-loads MediaPipe Interactive Segmenter (`MagicTouch`) in WebAssembly/WebGL to segment any clicked subject in ~20 ms, lifting cutouts onto new raster or vector layers and persisting raster cutouts via `POST /api/rasters`.
 - **Private by construction.** Every `/api` call is bound to an m-stash member before any endpoint runs; every read,
   write, and vector search carries `owner` (a filter field on every index); the session token lives only in an
-  `HttpOnly`, `SameSite=Strict` cookie. Hourly budgets cap billable calls per member (`INKLING_AI_PER_HOUR`,
-  `INKLING_EMBEDS_PER_HOUR`); exports, browsing, and look-alikes from stored vectors are free.
+  `HttpOnly`, `SameSite=Strict` cookie. Hourly budgets cap billable calls per member (`UNDERDRAW_AI_PER_HOUR`,
+  `UNDERDRAW_EMBEDS_PER_HOUR`); exports, browsing, and look-alikes from stored vectors are free.
 
 ### API (the parts you'd script against)
 
@@ -312,5 +312,4 @@ Strokes are `{color, width 1-40, points: [{x, y, pressure}] (0-1), erase?, fill?
 
 ---
 
-> Brand note: "Inkling" has been used by other products (e.g. a discontinued Wacom pen). Do a trademark search before
-> any public launch.
+> Brand note: Underdraw is the product name. Confirm trademark and domain availability before a public launch.

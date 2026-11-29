@@ -67,9 +67,9 @@ So what if we only asked it for the pointing finger? And let something else be t
 
 ## Giving every line a name
 
-That's what we built in Inkling, and it starts with one small decision.
+That's what we built in Underdraw, and it starts with one small decision.
 
-In Inkling, a drawing isn't stored as a picture. Every line Maya draws is saved as a *stroke*: the path her pen
+In Underdraw, a drawing isn't stored as a picture. Every line Maya draws is saved as a *stroke*: the path her pen
 traveled, how hard she pressed, the color, the width, the order she drew it in.
 
 Once every line is its own thing, every line can have a name. S0, S1, S2, and so on.
@@ -102,7 +102,7 @@ are.
 And everything the note didn't mention? It isn't "redrawn to look the same." It's simply left alone. The tail curl is
 still there. So is the crooked smile.
 
-Then Inkling shows her a preview. Nothing has changed yet.
+Then Underdraw shows her a preview. Nothing has changed yet.
 
 <p align="center"><img src="docs/screenshots/04b-refine.png" alt="Refine previews the plan circle(S0): the head becomes round, everything else stays as drawn" width="620"></p>
 

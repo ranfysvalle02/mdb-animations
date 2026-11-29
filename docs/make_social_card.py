@@ -71,7 +71,7 @@ def main() -> None:
     serif, sans = ["Georgia Bold.ttf", "DejaVuSerif-Bold.ttf"], ["SFNS.ttf", "HelveticaNeue.ttc", "DejaVuSans.ttf"]
     left, width = 72, 600
     brand_mark(draw, left, 68, 1.6)
-    draw.text((left + 58, 70), "inkling", font=font(serif, 40), fill=INK)
+    draw.text((left + 58, 70), "underdraw", font=font(serif, 40), fill=INK)
     head = fit(draw, max("Your pencil makes the art.", "AI sparks it.", key=len), serif, 66, width)
     draw.text((left, 180), "Your pencil makes the art.", font=head, fill=INK)
     draw.text((left, 180 + head.size + 8), "AI sparks it.", font=head, fill=MUTED)

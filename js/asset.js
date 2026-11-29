@@ -511,7 +511,7 @@ function canvasPng() {
     c.globalAlpha = layer.opacity;
     c.drawImage(layerCanvas(layer.id), 0, 0, W, H);
   }
-  out.toBlob(blob => saveBlob(blob, `${($('title').value.trim() || 'inkling').replace(/[^\w-]+/g, '-').toLowerCase()}.png`), 'image/png');
+  out.toBlob(blob => saveBlob(blob, `${($('title').value.trim() || 'underdraw').replace(/[^\w-]+/g, '-').toLowerCase()}.png`), 'image/png');
 }
 
 // ---------------------------------------------------------------- Variations
@@ -996,7 +996,7 @@ function exportReplay() {
     } else {
       player.advance(player.total);
       player.paint(ctx);
-      band(`${plural(player.total, 'stroke')} \u00b7 ${hand}% your hand \u00b7 ${duration(math.ms)} pencil down`, 'made with \u2726 Inkling');
+      band(`${plural(player.total, 'stroke')} \u00b7 ${hand}% your hand \u00b7 ${duration(math.ms)} pencil down`, 'made with \u2726 Underdraw');
     }
     out.drawImage(film, 0, 0);
     if (t < TITLE_MS + player.length + HOLD_MS) bd.replay = requestAnimationFrame(tick);
@@ -1235,7 +1235,7 @@ export function initAsset() {
           body: JSON.stringify({ name: ($('title').value.trim() || 'Untitled').slice(0, 80), layers: docLayers() }),
         });
       if (!response.ok) throw await failed(response, '/api/export');
-      const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1] || `inkling.${exportFormat}`;
+      const filename = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') || '')?.[1] || `underdraw.${exportFormat}`;
       const blob = await response.blob();
       saveBlob(blob, filename);
       message('ex-status', `\u2713 ${filename} (${Math.max(1, Math.round(blob.size / 1024)).toLocaleString()} KB). Layers keep their names, order, visibility, and opacity.`);

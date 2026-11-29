@@ -1,4 +1,4 @@
-# Deploy Inkling to Render
+# Deploy Underdraw to Render
 
 One Docker web service on [Render](https://render.com), one hosted MongoDB Atlas cluster, three API keys.
 About 15 minutes, most of it waiting for the first build.
@@ -20,7 +20,7 @@ cookies). So a plain **Web Service** works as well as the Blueprint: it only nee
 
 ## 1. MongoDB Atlas (5 minutes)
 
-1. **Create a cluster** at [cloud.mongodb.com](https://cloud.mongodb.com). Inkling creates **1 vector
+1. **Create a cluster** at [cloud.mongodb.com](https://cloud.mongodb.com). Underdraw creates **1 vector
    index** for assets that holds all four of each asset's Voyage vectors (whole, look, meaning, tags) plus its
    filters. That fits the free **M0** tier (3 search indexes); Flex or M10+ work too.
 2. **Database Access → Add user** with *Read and write to any database* (or scope it to your
@@ -52,13 +52,13 @@ What the Blueprint sets for you:
 
 | Variable | Value | Why |
 | --- | --- | --- |
-| `MONGODB_DB` | `inkling` | Database name |
-| `INKLING_SETUP_ON_START` | `1` | Create collections + vector indexes on boot (idempotent; keeps data) |
-| `INKLING_SEED_DEMO` | `1` | Seed the shared demo library once, in the background (Voyage calls on first boot only) |
+| `MONGODB_DB` | `inkling` | Database name (the live library's, from before the rebrand; a fresh deploy can use any name) |
+| `UNDERDRAW_SETUP_ON_START` | `1` | Create collections + vector indexes on boot (idempotent; keeps data) |
+| `UNDERDRAW_SEED_DEMO` | `1` | Seed the shared demo library once, in the background (Voyage calls on first boot only) |
 | `TRUST_PROXY` | `1` | Render terminates TLS: session cookies become `Secure`, sign-in limits use the real client IP |
-| `INKLING_SERVICE_KEY` | generated | Lets in-container scripts act as a library, over loopback only |
-| `MSTASH_APP_KEY`, `MSTASH_APP_ID`, `MSTASH_API` | Inkling's m-stash app | Accounts. Swap in your own app to own the user list |
-| `INKLING_AI_PER_HOUR`, `INKLING_EMBEDS_PER_HOUR` | `60`, `600` | Hourly per-member budgets for Gemini drafts and Voyage saves/searches (`0` = unlimited) |
+| `UNDERDRAW_SERVICE_KEY` | generated | Lets in-container scripts act as a library, over loopback only |
+| `MSTASH_APP_KEY`, `MSTASH_APP_ID`, `MSTASH_API` | Underdraw's m-stash app | Accounts. Swap in your own app to own the user list |
+| `UNDERDRAW_AI_PER_HOUR`, `UNDERDRAW_EMBEDS_PER_HOUR` | `60`, `600` | Hourly per-member budgets for Gemini drafts and Voyage saves/searches (`0` = unlimited) |
 | `SIMILAR_ASSET_MIN_SCORE` | `0.75` | How alike a new drawing must look to an existing asset before the save asks "same thing?" |
 
 Link previews (the card in [`og.png`](../og.png)) use Render's `RENDER_EXTERNAL_URL` automatically. On a
@@ -113,13 +113,13 @@ python -m backend.smoke_test   # signs in through m-stash and exercises everythi
 | Sign-in works but you're signed straight out | The cookie isn't marked `Secure` behind the proxy | Make sure `TRUST_PROXY=1` |
 | First sign-in of the day is slow | m-stash wakes from idle | The UI says so after 4 s; later sign-ins are fast |
 | "Too many sign-in attempts" | 10 per 5 minutes, per address and per account | Wait a few minutes |
-| "You've used this hour's 60 AI drafts" | The member's hourly budget | Wait (the message says how long), or raise `INKLING_AI_PER_HOUR` |
+| "You've used this hour's 60 AI drafts" | The member's hourly budget | Wait (the message says how long), or raise `UNDERDRAW_AI_PER_HOUR` |
 | A push didn't deploy | CI failed, or auto-deploy is off | Check the repo's **Actions** tab (tests, lint, Docker build) |
 
 ## Before you share it widely
 
 - **Cost:** every save and search calls Voyage; Ask AI and auto-tags call Gemini. Each member gets an hourly
-  budget (`INKLING_AI_PER_HOUR`, default 60 drafts; `INKLING_EMBEDS_PER_HOUR`, default 600 saves and searches),
+  budget (`UNDERDRAW_AI_PER_HOUR`, default 60 drafts; `UNDERDRAW_EMBEDS_PER_HOUR`, default 600 saves and searches),
   shown in their account menu. Failed calls aren't charged. Budgets reset on restart, so still set budget alerts
   with both providers.
 - **Backups:** turn on Atlas backups (M10+) or scheduled exports.

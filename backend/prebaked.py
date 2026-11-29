@@ -1,4 +1,4 @@
-"""Pre-baked starter assets that ship with Inkling so every user can browse, remix, and import right away."""
+"""Pre-baked starter assets that ship with Underdraw so every user can browse, remix, and import right away."""
 
 import math
 from functools import lru_cache

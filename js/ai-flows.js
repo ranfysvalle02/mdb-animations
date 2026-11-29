@@ -702,7 +702,7 @@ export function acceptSpark() {
     const picture = spark.result.image;
     message('drawing-status', `\ud83c\udfac Your drawing, ${spark.prompt}. The backdrop is its own bottom layer; your lines are untouched. The color picture is kept with the asset when you save.`, false, [
       { label: '\u21b6 Undo', run: () => { fn.undo?.(); message('drawing-status', 'Undone.'); } },
-      { label: '\u2913 Color picture', tip: 'Color picture|The full-color moment as a PNG.', run: () => fn.downloadPicture?.(picture, `${$('title').value.trim() || 'Inkling'} ${spark.prompt}`) },
+      { label: '\u2913 Color picture', tip: 'Color picture|The full-color moment as a PNG.', run: () => fn.downloadPicture?.(picture, `${$('title').value.trim() || 'Underdraw'} ${spark.prompt}`) },
     ]);
   }
   S.sparks.splice(S.sparks.indexOf(spark), 1);
@@ -1147,7 +1147,7 @@ export function renderTray() {
     tray.append(
       note,
       trayButton(`${keep[0]} <kbd>\u23ce</kbd>`, keep[1], acceptSpark),
-      ...(ready.kind === 'moment' ? [trayButton('\u2913 PNG', 'Color picture|Download the full-color moment.', () => fn.downloadPicture?.(ready.result.image, `${$('title').value.trim() || 'Inkling'} ${ready.prompt}`))] : []),
+      ...(ready.kind === 'moment' ? [trayButton('\u2913 PNG', 'Color picture|Download the full-color moment.', () => fn.downloadPicture?.(ready.result.image, `${$('title').value.trim() || 'Underdraw'} ${ready.prompt}`))] : []),
       ...(ready.kind !== 'sketch' ? [compareButton()] : []),
       trayButton('\u21bb', 'Another try|Same request, a new attempt.', retrySpark),
       trayButton('Skip <kbd>Esc</kbd>', 'Skip \u00b7 Esc|Your drawing stays exactly as it was.', dismissSpark),

@@ -21,10 +21,10 @@ def act_as(owner: str) -> None:
     """Act as a named library from inside the container (loopback + the server-derived service key)."""
     from backend.auth import service_key
     HEADERS.clear()
-    HEADERS.update({"X-Inkling-Service": service_key(), "X-Inkling-Owner": owner})
+    HEADERS.update({"X-Underdraw-Service": service_key(), "X-Underdraw-Owner": owner})
 
 
-def sign_in(name: str = "inkling-smoke") -> str:
+def sign_in(name: str = "underdraw-smoke") -> str:
     """A real m-stash member, exactly like the browser: log in, or sign up the first time.
 
     The password is derived from a server-side secret, so the account is stable and nothing is committed.

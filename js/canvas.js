@@ -1,5 +1,5 @@
 import {
-  $, S, W, H, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_HISTORY, SHAPES, SWATCH_COLORS,
+  $, S, W, H, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_HISTORY, SHAPES, SWATCH_COLORS, STORE,
   canvas, el, plural, clampTo, message, buzz, countPoints, allStrokes, activeLayer, recount,
   logEvent, busy, newLayer, nextSeq, resyncSeq, api, postJSON, fn,
 } from './core.js';
@@ -342,7 +342,7 @@ export function renderAuthorship() {
 fn.renderAuthorship = renderAuthorship;
 
 // ---------------------------------------------------------------- copy, paste, duplicate
-const CLIP_KEY = 'inkling.clipboard.v1';
+const CLIP_KEY = `${STORE}.clipboard.v1`;
 let clipboard = (() => { try { return JSON.parse(localStorage.getItem(CLIP_KEY) || 'null'); } catch { return null; } })();
 const cloneStroke = stroke => ({ ...stroke, points: stroke.points.map(point => ({ ...point })) });
 
@@ -1259,7 +1259,7 @@ export function buildStarters() {
 export const DRAFT_KEY = 'current';
 export function draftStore(mode, act) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('inkling', 1);
+    const open = indexedDB.open(STORE, 1);
     open.onupgradeneeded = () => open.result.createObjectStore('drafts');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -1271,7 +1271,7 @@ export function draftStore(mode, act) {
   });
 }
 
-const lastUser = () => { try { return localStorage.getItem('inkling.lastUser'); } catch { return null; } };
+const lastUser = () => { try { return localStorage.getItem(`${STORE}.lastUser`); } catch { return null; } };
 
 export async function keepDraft() {
   if (!S.draftChecked || !window.indexedDB || S.pointer !== null) return;
@@ -1884,7 +1884,7 @@ export function initCanvas() {
       if (!blob) { message('drawing-status', 'PNG export failed. Please try again.', true); return; }
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `${($('title').value.trim() || 'inkling').replace(/[^\w-]+/g, '-').toLowerCase()}.png`;
+      link.download = `${($('title').value.trim() || 'underdraw').replace(/[^\w-]+/g, '-').toLowerCase()}.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }, 'image/png');
@@ -2138,7 +2138,7 @@ export function initCanvas() {
   $('starters-sheet').addEventListener('click', event => { if (event.target === $('starters-sheet')) $('starters-sheet').close(); });
   $('starter-skip').addEventListener('click', () => { S.startersDismissed = true; renderStarters(); });
   $('canvas-frame').addEventListener('dragover', event => {
-    if (!event.dataTransfer.types.includes('application/x-inkling-asset')) return;
+    if (!event.dataTransfer.types.includes('application/x-underdraw-asset')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
     $('canvas-frame').classList.add('drop-ok');
@@ -2146,7 +2146,7 @@ export function initCanvas() {
   $('canvas-frame').addEventListener('dragleave', () => $('canvas-frame').classList.remove('drop-ok'));
   $('canvas-frame').addEventListener('drop', event => {
     $('canvas-frame').classList.remove('drop-ok');
-    const raw = event.dataTransfer.getData('application/x-inkling-asset');
+    const raw = event.dataTransfer.getData('application/x-underdraw-asset');
     if (!raw) return;
     event.preventDefault();
     const at = normPoint(event);

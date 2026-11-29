@@ -1,4 +1,4 @@
-# The Inkling tour
+# The Underdraw tour
 
 Eight short tutorials, about two minutes each. Do them in order the first time; each builds on the last.
 Everything here works with a finger, a stylus, or a mouse. On touch screens, tap with two fingers to undo and three to redo.
@@ -9,7 +9,7 @@ and tags it, and Voyage embeds it four ways. **Find and browse** it by words, a 
 the **✦ Patterns** Voyage notices across your library. **⤓ Export** it as layered SVG, PSD, or OpenRaster for the
 animation software you already use. AI inspires; your hand makes the art.
 
-**No signal? Keep drawing.** Install Inkling from the ☰ menu (or Share → Add to Home Screen on iPhone) and it opens in
+**No signal? Keep drawing.** Install Underdraw from the ☰ menu (or Share → Add to Home Screen on iPhone) and it opens in
 airplane mode. Drawing, layers, stamps, and PNG export all work offline; AI, search, layered exports, and saving to your
 library wait for the connection. Your drawing is kept on the device, so nothing is lost on a reload.
 Curious how it works? **☰ › Under the hood** explains every moving part in plain words.
@@ -31,7 +31,7 @@ Curious how it works? **☰ › Under the hood** explains every moving part in p
 
 ![Sign-in](screenshots/01-sign-in.png)
 
-1. Open Inkling and choose **Create account**: just an email and a password of 12 or more characters.
+1. Open Underdraw and choose **Create account**: just an email and a password of 12 or more characters.
    (Already have one? **Sign in**. Used the wrong tab? If the password matches, it lets you in anyway.)
 2. Pick how to start:
 
@@ -63,7 +63,7 @@ them"*). Then choose:
 ![AI Spark: one prompt, a rule, and why it fits your library](screenshots/04-spark.png)
 
 **⤒ Bring in your work.** Painted it in Photoshop, Procreate, Clip Studio, or Krita? Export a PSD (in Procreate:
-Share → PSD) or an OpenRaster file and drop it anywhere on Inkling. Every layer comes in by name, exactly as painted,
+Share → PSD) or an OpenRaster file and drop it anywhere on Underdraw. Every layer comes in by name, exactly as painted,
 and the file becomes an asset: named, tagged, and searchable four ways. Keep painting there and drop the same file
 again: it's the next version, and anything you drew here stays on top.
 

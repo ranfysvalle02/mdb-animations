@@ -26,6 +26,9 @@ export const MAX_POINTS = 20000;
 export const MAX_LAYERS = 12;
 export const MAX_HISTORY = 100;
 export const MAX_PENDING_SPARKS = 3;
+// On-device storage (localStorage keys, IndexedDB name) predates the Underdraw rebrand. Renaming it would strand
+// every artist's offline draft, clipboard, and welcome state, so the namespace stays as-is.
+export const STORE = 'inkling';
 export const TAG_PATTERN = /^[a-z0-9][a-z0-9 -]{0,29}$/;
 export const TEXT_INPUTS = new Set(['text', 'search', 'email', 'url', 'tel', 'password', 'number']);
 export const SHAPES = new Set(['line', 'rect', 'ellipse']);
@@ -220,7 +223,7 @@ export async function reach(path, options) {
   try {
     return await fetch(path, options);
   } catch {
-    throw Object.assign(new Error('Can\u2019t reach Inkling right now. Your drawing is safe on this device.'), { network: true });
+    throw Object.assign(new Error('Can\u2019t reach Underdraw right now. Your drawing is safe on this device.'), { network: true });
   }
 }
 

@@ -4,7 +4,7 @@ const MAGIC_TOUCH_MODEL = 'https://storage.googleapis.com/mediapipe-models/inter
 let segmenterPromise = null;
 
 async function getSegmenter() {
-  if (window.__INKLING_SEGMENTER) return window.__INKLING_SEGMENTER;
+  if (window.__UNDERDRAW_SEGMENTER) return window.__UNDERDRAW_SEGMENTER;
   if (!segmenterPromise) {
     segmenterPromise = (async () => {
       const { FilesetResolver, InteractiveSegmenter } = await import(`${TASKS_CDN}/vision_bundle.mjs`);

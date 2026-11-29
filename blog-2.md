@@ -24,7 +24,7 @@ project.
 That's not true anymore. With today's cloud tools and an AI pair programmer, a tiny team can build a whole new
 product surface over a weekend and have people trying it by Monday.
 
-So when we started Inkling, a drawing studio where you draw with your own hand, AI helps when you ask, and everything
+So when we started Underdraw, a drawing studio where you draw with your own hand, AI helps when you ask, and everything
 you make is easy to find again, we didn't hold back. Every time someone said *wouldn't it be cool if…*, we just built
 it.
 
@@ -34,7 +34,7 @@ it.
 
 On the first day, we built a motion-capture page, where your body could move a drawing around the screen.
 
-On the second day, Inkling became a place to *draw it once and animate it anywhere.* We added AI keyframes. We built
+On the second day, Underdraw became a place to *draw it once and animate it anywhere.* We added AI keyframes. We built
 an AI director that would pitch a short scene, choreograph it, and remember every take so it never repeated itself.
 We added ten-second shots, snow and rain effects, public links for sharing your scenes, and an app you could install
 and use in airplane mode. We even built a little lab where every animation was secretly a piece of code you could
@@ -44,7 +44,7 @@ On the third day, we kept going. Characters got automatic skeletons so their arm
 drag your finger to draw the path something should travel. Flipbooks you could flick through with your thumb, print
 on paper, or turn into a video.
 
-By the end of that third day, Inkling had grown to more than 21,000 lines of code and 86 different things the server
+By the end of that third day, Underdraw had grown to more than 21,000 lines of code and 86 different things the server
 knew how to do. The home page asked you to choose between saving an "asset" or an "idea." The studio walked you
 through three stages: make an asset, make a shot, make a flipbook.
 
@@ -105,7 +105,7 @@ The director, the skeletons, the motion paths, the weather, the shots, the share
 motion-capture page, and the "ideas" that competed with "assets" for your attention. We even deleted three of our own
 blog posts, because they described features that no longer existed.
 
-When the dust settled, Inkling was about 40 percent smaller. The main studio file went from more than 8,000 lines to
+When the dust settled, Underdraw was about 40 percent smaller. The main studio file went from more than 8,000 lines to
 about 5,000. The server went from 86 jobs to 56. And instead of several kinds of things you could save, there was
 just one: an asset.
 
@@ -128,7 +128,7 @@ never loses their pencil.
 
 Once we saw it that way, it became the backbone of everything we kept.
 
-When you're stuck, Inkling suggests one thing to draw and lets you draw it. When you need to see what a left fist
+When you're stuck, Underdraw suggests one thing to draw and lets you draw it. When you need to see what a left fist
 looks like, it draws just that part, off to the side, as a reference. When you want to see your character in a
 rainy street, it paints the scene and puts your own lines back on top, untouched. AI points. You decide.
 
@@ -144,15 +144,15 @@ We'd been trying to *be* that animation software. It turns out the better job wa
 
 You'd think we'd have learned. But a little later, we noticed we were overreaching again, just more quietly.
 
-Inkling has its own pens and brushes. And someone asked us, kindly but plainly: *is any artist really going to give
+Underdraw has its own pens and brushes. And someone asked us, kindly but plainly: *is any artist really going to give
 up Procreate or Photoshop for this?*
 
 They weren't. Their brushes are years ahead of ours, and they always will be. We were trying to win somebody else's
 game.
 
-So this time we pruned our ambition instead of our code. Inkling stopped trying to be the place where all art gets
+So this time we pruned our ambition instead of our code. Underdraw stopped trying to be the place where all art gets
 painted, and became the place art goes to be *found*. Now you can drop a layered file straight from Photoshop,
-Procreate, or Krita onto Inkling. Every layer arrives exactly as painted, and it becomes an asset you can search,
+Procreate, or Krita onto Underdraw. Every layer arrives exactly as painted, and it becomes an asset you can search,
 version, and export a few seconds later. Keep painting where you love to paint, drop the same file again, and it's
 simply the next version.
 

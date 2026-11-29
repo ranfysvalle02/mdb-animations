@@ -1,7 +1,7 @@
 import {
   $, S, TOOL_KEYS, AI_KEYS, el, plural, esc, reduceMotion, buzz, reveal,
   message, isTyping, allStrokes, recount, busy, newLayer, api,
-  setOffline, fn,
+  setOffline, fn, STORE,
 } from './core.js';
 import {
   hasInk, canvasIsBlank, rebuildAll, madeBy,
@@ -248,7 +248,7 @@ export function renderAccount() {
 fn.renderAccount = renderAccount;
 
 async function starterPackOnce() {
-  const key = `inkling.starter.${S.account?.user.id}`;
+  const key = `${STORE}.starter.${S.account?.user.id}`;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* fine */ }
   const added = await addStarterPack();
   if (added) message('library-status', `\ud83c\udf81 Your starter pack is in: ${plural(added, 'ready-made asset')}. Search them anytime (\u2318K).`);
@@ -256,18 +256,18 @@ async function starterPackOnce() {
 
 async function signedIn(me, fresh = false) {
   S.account = me;
-  try { localStorage.setItem('inkling.lastUser', me.user.id); } catch { /* fine */ }
+  try { localStorage.setItem(`${STORE}.lastUser`, me.user.id); } catch { /* fine */ }
   restoreDraft();
   if ($('gate').open) $('gate').close();
   renderAccount();
   loadGallery();
   const empty = !me.library?.assets;
-  if (empty && me.demo && (fresh || !localStorage.getItem(`inkling.welcomed.${me.user.id}`))) $('welcome').showModal();
+  if (empty && me.demo && (fresh || !localStorage.getItem(`${STORE}.welcomed.${me.user.id}`))) $('welcome').showModal();
   else if (empty && me.demo) starterPackOnce();
 }
 
 function welcomed() {
-  try { localStorage.setItem(`inkling.welcomed.${S.account?.user.id}`, '1'); } catch { /* fine */ }
+  try { localStorage.setItem(`${STORE}.welcomed.${S.account?.user.id}`, '1'); } catch { /* fine */ }
   $('welcome').close();
 }
 
@@ -549,7 +549,7 @@ export function initShell() {
       $('gate-password').value = '';
       await signedIn(me, me.created);
     } catch (error) {
-      gateStatus(error.message === 'Failed to fetch' ? 'Can\u2019t reach Inkling. Check your connection and try again.' : error.message, true);
+      gateStatus(error.message === 'Failed to fetch' ? 'Can\u2019t reach Underdraw. Check your connection and try again.' : error.message, true);
     } finally {
       clearTimeout(slow);
       submit.disabled = false;
@@ -574,7 +574,7 @@ export function initShell() {
     if (S.revision !== S.savedRevision && !confirm('You have unsaved changes on the canvas. Sign out anyway?')) return;
     await fetch('/api/session', { method: 'DELETE' }).catch(() => {});
     await draftStore('readwrite', store => store.delete(DRAFT_KEY)).catch(() => {});
-    try { localStorage.removeItem('inkling.lastUser'); } catch { /* fine */ }
+    try { localStorage.removeItem(`${STORE}.lastUser`); } catch { /* fine */ }
     S.savedRevision = S.revision;
     location.reload();
   });
@@ -606,7 +606,7 @@ export function initShell() {
   window.addEventListener('online', () => fn.checkConnection?.());
 
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; renderInstall(); });
-  window.addEventListener('appinstalled', () => { installPrompt = null; renderInstall(); message('drawing-status', '\ud83d\udcf2 Inkling is on your home screen. It opens even in airplane mode.'); });
+  window.addEventListener('appinstalled', () => { installPrompt = null; renderInstall(); message('drawing-status', '\ud83d\udcf2 Underdraw is on your home screen. It opens even in airplane mode.'); });
   MENU_ACTIONS.install = async () => {
     if (installPrompt) {
       installPrompt.prompt();
@@ -614,7 +614,7 @@ export function initShell() {
       installPrompt = null;
       renderInstall();
     } else {
-      message('drawing-status', '\ud83d\udcf2 In Safari, tap Share, then \u201cAdd to Home Screen\u201d. Inkling then opens like an app, even offline.');
+      message('drawing-status', '\ud83d\udcf2 In Safari, tap Share, then \u201cAdd to Home Screen\u201d. Underdraw then opens like an app, even offline.');
     }
   };
   renderInstall();

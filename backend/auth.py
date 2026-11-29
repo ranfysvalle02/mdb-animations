@@ -1,6 +1,6 @@
 """Who is drawing: m-stash accounts, verified server-side, turned into an ``owner`` for every query.
 
-Sign-up and login go through Inkling's own backend to m-stash, server to server: the bearer token
+Sign-up and login go through Underdraw's own backend to m-stash, server to server: the bearer token
 never touches browser JavaScript, only an HttpOnly, SameSite=Strict cookie. (``POST /api/session``
 also accepts a token minted elsewhere.) The token is an HS256 JWT signed by m-stash and we don't hold
 its secret, so m-stash's own ``/v1/auth/verify`` decides; the user id comes from its answer, not from
@@ -24,8 +24,14 @@ import urllib.request
 from dataclasses import dataclass
 
 DEMO_OWNER = "demo"  # the shared starter library new members can copy into their own space
-SESSION_COOKIE = "inkling_session"
+SESSION_COOKIE = "underdraw_session"
+LEGACY_SESSION_COOKIE = "inkling_session"  # pre-rebrand sessions stay signed in until they expire
 LOOPBACK = {"127.0.0.1", "::1"}
+
+
+def setting(name: str, default: str = "") -> str:
+    """UNDERDRAW_<name>, falling back to the pre-rebrand INKLING_<name> so existing deployments keep working."""
+    return os.environ.get(f"UNDERDRAW_{name}") or os.environ.get(f"INKLING_{name}") or default
 
 
 class AuthError(Exception):
@@ -55,11 +61,11 @@ def jwt_claims(token: str) -> dict:
 
 
 def service_key() -> str:
-    explicit = os.environ.get("INKLING_SERVICE_KEY")
+    explicit = setting("SERVICE_KEY")
     if explicit:
         return explicit
     secret = os.environ.get("VOYAGE_API_KEY", "")
-    return hashlib.sha256(f"inkling-service:{secret}".encode()).hexdigest() if secret else ""
+    return hashlib.sha256(f"underdraw-service:{secret}".encode()).hexdigest() if secret else ""
 
 
 class MStash:
@@ -76,11 +82,11 @@ class MStash:
 
     @classmethod
     def from_env(cls) -> "MStash | OpenAuth":
-        if os.environ.get("INKLING_AUTH", "mstash").lower() == "off":
+        if setting("AUTH", "mstash").lower() == "off":
             return OpenAuth()
         key = os.environ.get("MSTASH_APP_KEY", "")
         if not key.startswith("pk_"):
-            raise RuntimeError("Set MSTASH_APP_KEY to the m-stash publishable key (pk_...), or INKLING_AUTH=off for local-only use.")
+            raise RuntimeError("Set MSTASH_APP_KEY to the m-stash publishable key (pk_...), or UNDERDRAW_AUTH=off for local-only use.")
         return cls(os.environ.get("MSTASH_API", "https://m-stash.onrender.com"), key, os.environ.get("MSTASH_APP_ID", ""))
 
     def config(self) -> dict:
@@ -106,7 +112,7 @@ class MStash:
         claims = jwt_claims(token)
         now = time.time()
         if claims.get("iss") != "m-stash" or not claims.get("uid"):
-            raise AuthError("That isn't an Inkling sign-in. Sign in again.")
+            raise AuthError("That isn't an Underdraw sign-in. Sign in again.")
         if float(claims.get("exp", 0)) <= now:
             raise AuthError("Your session expired. Sign in again.")
         if self.app_id and claims.get("appId") != self.app_id:
@@ -157,7 +163,7 @@ class MStash:
             try:
                 return self.login(email, password), False
             except AuthError:
-                raise AuthError("That email already has an Inkling studio. Switch to Sign in.") from None
+                raise AuthError("That email already has an Underdraw studio. Switch to Sign in.") from None
         return self._token(status, body), True
 
     @staticmethod
@@ -170,6 +176,7 @@ class MStash:
         raise AuthUnavailable("The account service had a problem. Try again in a moment.")
 
     # Per-user preferences live in m-stash as a private `item` record, written with the user's own token.
+    # The slug predates the rebrand; renaming it would orphan every member's saved preferences.
     PREFS = "/v1/me/resources/item/inkling-prefs"
 
     def get_prefs(self, token: str) -> dict:
@@ -181,8 +188,8 @@ class MStash:
         return (body.get("data") or {}).get("data") or {}
 
     def put_prefs(self, token: str, prefs: dict) -> dict:
-        record = {"slug": "inkling-prefs", "title": "Inkling preferences", "visibility": "private",
-                  "data": {"title": "Inkling preferences", "notes": "Guide progress and studio settings.", **prefs}}
+        record = {"slug": "inkling-prefs", "title": "Underdraw preferences", "visibility": "private",
+                  "data": {"title": "Underdraw preferences", "notes": "Guide progress and studio settings.", **prefs}}
         status, body = self._call("PUT", self.PREFS, token, record)
         if status == 404:
             status, body = self._call("POST", "/v1/me/resources/item", token, record)
@@ -192,7 +199,7 @@ class MStash:
 
 
 class OpenAuth:
-    """INKLING_AUTH=off: one local, single-user studio (offline development and tests)."""
+    """UNDERDRAW_AUTH=off: one local, single-user studio (offline development and tests)."""
 
     def __init__(self, owner: str = "local") -> None:
         self.user = User(id=owner, email="")
@@ -285,8 +292,8 @@ class Budget:
 
 def service_owner(headers, client_host: str | None) -> str | None:
     """A container-internal script acting as a named owner (loopback + the derived service key only)."""
-    supplied = headers.get("x-inkling-service")
-    owner = headers.get("x-inkling-owner", "")
+    supplied = headers.get("x-underdraw-service")
+    owner = headers.get("x-underdraw-owner", "")
     if not supplied or client_host not in LOOPBACK:
         return None
     expected = service_key()

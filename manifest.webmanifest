@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Inkling: AI that works for your pencil",
-  "short_name": "Inkling",
+  "name": "Underdraw: AI that works for your pencil",
+  "short_name": "Underdraw",
   "description": "Your pencil makes the art; AI sparks it. Draw 2D assets anywhere (even in airplane mode), find and browse them by look, meaning, or a doodle, and export layered SVG, PSD, and OpenRaster.",
   "start_url": "/?source=app",
   "scope": "/",

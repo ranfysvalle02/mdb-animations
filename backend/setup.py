@@ -6,7 +6,7 @@ from backend.assets import Assets
 from backend.auth import DEMO_OWNER
 from backend.library import Library
 
-# Inkling used to animate: scenes, their frames and elements, motion takes, and public share links. Those are gone
+# Underdraw used to animate: scenes, their frames and elements, motion takes, and public share links. Those are gone
 # (asset generation and search come first), so is their data. Assets, their versions and sparks, and accounts are kept.
 RETIRED = ("shots", "shot_elements", "shot_frames", "shares", "animations", "clips", "clip_media.files", "clip_media.chunks")
 IDEAS = "drawings"  # ideas, a second kind of save: adopted as assets, then dropped

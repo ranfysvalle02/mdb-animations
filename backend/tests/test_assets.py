@@ -468,7 +468,7 @@ def test_imported_pixels_render_first_erasers_cut_them_and_svg_embeds_them():
                       strokes=[Stroke.model_validate(ink(0.3, 0.3, 0.3, 0.3, "#000000", erase=True, width=30))])
         image = render_image([layer])
         assert image.getpixel((150, 100)) == (255, 0, 0)  # the artist's pixels, where they were painted
-        assert image.getpixel((300, 195)) == (255, 255, 255)  # an Inkling eraser cuts through them
+        assert image.getpixel((300, 195)) == (255, 255, 255)  # an Underdraw eraser cuts through them
         assert image.getpixel((600, 400)) == (255, 255, 255)
         svg = export("svg", [layer], {"name": "Painted"})[0].decode()
         assert '<image x="100" y="65" width="400" height="260"' in svg and "data:image/png;base64," in svg
@@ -510,7 +510,7 @@ def test_import_makes_an_asset_then_versions_it_and_skips_an_unchanged_file(clie
     assert made["status"] == "new" and made["imported"]["format"] == "psd"
     assert (asset.name, asset.type, asset.source.file, asset.history[0].action) == ("Fox", "character", "fox_final_v3.psd", "Imported")
 
-    drawn = {"name": "Whiskers", "strokes": [ink(0.3, 0.3, 0.4, 0.3)]}  # drawn in Inkling over the import
+    drawn = {"name": "Whiskers", "strokes": [ink(0.3, 0.3, 0.4, 0.3)]}  # drawn in Underdraw over the import
     previous = {"id": ASSET_ID, "name": "Fox", "type": "character", "version": 1, "updated_at": "t", "description": "", "tags": ["fox"],
                 "layers": [painted.model_dump(), drawn]}
     http.assets.find_imported.return_value = previous

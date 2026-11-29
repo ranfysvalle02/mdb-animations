@@ -1,4 +1,4 @@
-"""Regenerate the screenshots in docs/screenshots from a running Inkling.
+"""Regenerate the screenshots in docs/screenshots from a running Underdraw.
 
     pip install playwright && python -m playwright install chromium
     python docs/capture_screenshots.py                     # against http://127.0.0.1:8000
