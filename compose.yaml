@@ -9,7 +9,6 @@ x-studio: &studio
     GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in .env to enable sparks and auto-tags}
     GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.5-flash}
     GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
-    WHERE_USED_MIN_SCORE: ${WHERE_USED_MIN_SCORE:-0.75}
     SIMILAR_ASSET_MIN_SCORE: ${SIMILAR_ASSET_MIN_SCORE:-0.75}
     # Accounts (m-stash). The pk_ key is a publishable, frontend-safe key; never put an sk_ key here.
     INKLING_AUTH: ${INKLING_AUTH:-mstash}

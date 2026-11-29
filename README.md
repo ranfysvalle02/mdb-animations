@@ -6,733 +6,296 @@
 
 **[✦ Try it live: inkling.oblivio-company.com](https://inkling.oblivio-company.com)**
 
-**Keep the pencil. Hand AI the in-betweens.**
-*You draw the moments that matter. AI handles everything in between.*
+**Your pencil makes the art. AI sparks it. Voyage finds the patterns.**
 
-Prompting isn't drawing. Directing is. Most AI art tools swap your hand for a prompt box; Inkling works the other way: your strokes are saved as
-live data (path, pressure, order, timing), so AI can act like a studio assistant (roughing blue-pencil poses,
-choosing keyframes, organizing your library) while every final line stays yours. Studio scaffolding, not a
-slot machine. Three rules you can check in the app:
+📖 **Read the story:** [Ask the AI for a Plan, Not a Picture](blog-1.md), on how Refine helps an artist without
+ever taking the pencil.
 
-1. **Choreography, not replacement.** Gemini picks the poses; plain math moves your actual strokes. Your line
-   never goes through a filter, so it never flickers or drifts off-model.
-2. **Every stroke has an author.** AI drafts stay blue-pencil previews until you say yes, and stay marked after.
-   The **✍ your hand** meter on the canvas shows the split.
-3. **Your sketchbook, remembered.** Draw a rough shape to find matching work. Voyage AI maps meaning; MongoDB
-   Atlas searches only your library.
+Inkling is the asset brain for 2D animation (characters, props, backdrops). Its whole world is the asset: making one
+(here, or in the painting app you love, then dropping the PSD in), finding it again, browsing what you've built, and
+taking it into the software you already use. Three ideas:
 
-**Draw → Move → Find.** Three steps, shown above the box, and the one you're on glows.
+1. **AI inspires; it never replaces.** You draw. When you ask, AI helps in four small, honest ways:
+   **💡 Spark** (artist's block? one idea to draw, fitted to your canvas and your library), **✋ Reference** (a part
+   you need, like *"a left fist"*, drawn in your layer's style beside your work), **🎬 Moment** (your drawing,
+   untouched, dropped into a scene), and **✦ Refine** (a *plan* of edits, *"S3 is a circle, smooth S1"*, that the
+   studio's own geometry applies to **your** strokes). Everything is a preview until you keep it; AI strokes stay
+   marked; the sparks you keep are saved with the asset.
+2. **Voyage AI is the memory, and the pattern-finder.** On save, [Voyage AI](https://www.voyageai.com)
+   (`voyage-multimodal-3.5`) embeds each asset **four ways**: the *whole* of it, how it *looks*, what it *means*,
+   and how it's *tagged*. Search with words, a doodle, a photo, or another asset, from any perspective. Then
+   **✦ Patterns** compares those stored vectors across your whole library, view against view, to show what you'd
+   miss: sets with gaps, look-alikes that mean different things, one idea drawn two ways, near-twins. Zero new
+   embeddings. [MongoDB Atlas Vector Search](https://www.mongodb.com/products/platform/atlas-vector-search) keeps it
+   all private to you.
+3. **Everything goes into the software you already use.** Layered **SVG**, **PSD**, and **OpenRaster**, transparent
+   **PNG**, or a **ZIP** of all of them: named layers for Adobe Animate, Toon Boom Harmony, OpenToonz, Krita,
+   Photoshop, and TVPaint, any saved version, with the authorship trail included.
 
-- **✏️ Draw an asset.** A character, prop, or backdrop, 2D, rough is fine. **✦ Refine** in the toolbar is one tap
-  and no prompt: Gemini cleans up the rough lines and keeps your pose, proportions, style, and colors. It works in
-  the background while you keep drawing, then lands as a preview you keep or skip (and **👁 Hold to compare**).
-  On save, AI **describes and tags** it from the picture, so it's findable by plain words; anything you wrote
-  yourself is kept.
-- **〰 Move it.** Pick **〰 Path** (toolbar, dock, or **T**) and drag from anything you drew: it travels your trail.
-  One path per layer (up to four), all in one take. The trail becomes ordinary keyframes, so a path take previews,
-  keeps, saves, and exports as p5.js code like any other. **→ Steady** spaces it evenly; **✋ Your pace** keeps your
-  finger's timing (slow where you slowed). **⟲ Turns** tilts it to face where it's heading. Drag another layer after
-  keeping and it joins the same animation. Or type what happens and press **🎞 Animate**: Gemini picks the poses,
-  math draws the frames. Either way every frame is **your own strokes**, never redrawn, and **every shot is at least
-  10 seconds** (a shorter move plays out, then holds).
-- **◎ Find it.** Search is for **assets**: words, voice, or a sketch (Voyage AI multimodal embeddings in MongoDB
-  Atlas Vector Search, over each asset's picture, name, description, and tags). Open an asset to see its page: the
-  AI description and tags, **〰 Animate it** (a new shot starring it, Path tool ready), Edit, Refine, Place,
-  Variations, and **every shot it stars in**, with a search box that searches *only that asset's shots* by meaning
-  (an Atlas vector search filtered on `asset_ids`). Shots describe and tag themselves on save too, from frame 1 plus
-  what happens (your path in words, *"travels right, zig-zagging up and down"*, or your direction).
+## Ethos: one thing, done all the way
 
-**Every animation is code.** A kept flipbook is saved with its source: a short, readable
-[p5.js](https://p5js.org) sketch (keyframes as numbers, the same in-between curve and pose math, effects as the same
-seeded code). Frame 1 plus that code reproduces every frame, so any scene can be audited, re-derived, and changed one
-number at a time: **⟨/⟩ Edit as code** opens it in the Lab; bake it and the frames come back *in your layers*, with your
-pen pressure, and with your original strokes reused wherever the code left them untouched.
+Inkling does one thing: **the asset**. Not a scene editor, not a timeline, not a prompt box that hands back finished
+art. The most atomic unit of an animation, made by an artist, made findable, and handed off clean.
 
-**Sign it.** Code can move your lines, but it can't sign them. At bake time the Lab asks: the code moved your lines
-through 24 frames (and drew N marks of its own); are these still yours? **✍ Yes, these are my lines** and they count as
-your hand on the meter, with the code saved as *how* they moved and a *Signed* entry in the scene's history. Marks the
-code invented (particles, effects) always stay labeled as code. Nothing is claimed for you.
+**Clear boundaries, distinct roles.** Systems rot when one layer reaches into another's job. So each part of Inkling
+owns exactly one, and stops at its edge:
 
-**Search by code.** Scene code is indexed with [MongoDB Automated Embedding](https://www.mongodb.com/docs/vector-search/crud-embeddings/automated-embedding/):
-an `autoEmbed` index on `sketch.code` with `voyage-code-4`, so Atlas embeds every saved sketch, and every code query,
-itself. **◎ Similar code** in the Lab finds scenes whose code is nearest by meaning. (On a cluster without Automated
-Embedding, it falls back to the scenes' multimodal vectors, whose story includes the code. That includes the bundled
-Atlas Local container: its search process isn't given a Voyage key, so to try Automated Embedding locally, point
-`MONGODB_URI` at a hosted Atlas cluster. The story of finding that out: [blog-autoembed.md](blog-autoembed.md).)
-**↻ Remix** loads
-any of them as a new take, running over your drawing: your library of motions becomes code you can reuse.
-Shared scenes show their code, with a **Remix in Inkling** button.
-
-**Take any scene apart.** In an animation, layer edits reach **all frames** by default: show or hide a layer, move or
-resize an asset, rename, add, delete, or reorder, once, and the whole animation follows (one Undo). Tap **All frames**
-in Layers to scope edits to one frame. The Breakdown shows the exposure sheet: every layer, every frame.
-
-**Talk to a layer.** With two or more things on the canvas, a **Talk to** row sits above the box: *Everything*,
-or the layers you pick (grab one on the canvas with Move, or click it in Layers; Shift adds). The canvas outlines
-exactly what your words will reach, and Gemini only gets those layers; everyone else keeps their keyframes.
-
-**No black box.** As you type, the box says how it reads you, before anything runs:
-*"make it snow and jump higher"* reads as **❄️ Snow** (an effect layer, free, no AI) plus **✦ Gemini** (new
-keyframes for the layer you picked). Words that ask for new things (*"add a dragon"*) get a heads-up: Flipbook only
-moves what's drawn. Effects (**❄️ Snow, 🌧️ Rain, ✨ Sparkles, 🎉 Confetti, 🫧 Bubbles**, up to two) are tiny
-strokes computed per frame from a fixed seed: instant, free, the same every time. **⤢ Bigger, Calmer, Faster,
-Slower** are plain arithmetic on the keyframes. Both are one-tap chips under a take, and they never call Gemini.
-After every take, a line says what changed, in numbers: *"Layer 1 rises higher (10% → 20%) · Layer 2 untouched."*
-
-With a take on screen, the same box revises it: *"jump higher"*, then **✦ Change it**. **Nothing is
-destructive**: every attempt lands as a numbered **take** in a strip under the box. Tap a take (or ←/→) to flip
-back, and a change builds on the take you're looking at, so you can branch. **👁 Hold to compare** shows your
-untouched drawing, **✓ Keep** turns a take into frames, and the **↶ Undo** that follows brings the takes back.
-AI drafts (refine, sketch, fix) work the same way: a preview first, hold to compare, and one Undo after you keep it.
-Everything else
-(sketch a start, fix a spot, variations, layers, frames, saving by hand) waits behind quiet links:
-**AI helpers**, **Layers, frames & more**, and **Save to your library**.
-The **☰** menu reaches the rest (Starters, the Lab, Under the hood) in a tap (swipe it away on a phone).
-
-**Search is always one keystroke away.** The **Search assets** box in the header (or **⌘/Ctrl+K**, or **/**)
-opens a finder over whatever you're doing. Assets arrive by meaning as you type (one Voyage embedding per
-pause, not per keystroke), each usable right there (**Open**, **〰 Animate it** or **Use as backdrop**,
-**◎ Similar**). **✏️ My drawing** searches with the canvas. ↑↓ and Enter work too. Before you type, it offers
-starter backdrops and your latest assets.
-
-**⟨/⟩ The Lab: your strokes, as numbers.** For the mathy and the curious: **☰ › Lab** tilts
-the paper back, dims the lights, and hands your drawing to [p5.js](https://p5js.org), Processing for the web. Your strokes
-arrive as data (`strokes`, `frames`, `layers`: points, pressure, drawing order), and a sketch moves them.
-
-- **Start from a preset**, all plain readable 2D code, no AI: 🌬️ **Flow field** (Perlin noise bends your lines),
-  ❄️ **Kaleidoscope**, ✨ **Ink to dust**, 🌊 **The wave**. (Assets are 2D for now, so the Lab is too.)
-- **Ask AI to write it**: *"make my lines spiral into a galaxy"*. Gemini writes (or revises) a p5.js sketch against
-  the small Inkling API; every result is a **take** you can flip back to, with what changed in lines (*+11 −17*).
-- **Edit any line and run it** (⌘/Ctrl+Enter). Errors point at the line; an endless loop is stopped after 2.5 s.
-- **⤓ Bake to frames** runs the loop once per frame from a fixed seed and turns everything drawn with `ink()` into
-  editable strokes: a 24/48/80-frame flipbook you can save, share, and search. Baked strokes are marked *code* on the authorship meter; the sketch's source is saved
-  with the scene (and Voyage can find it: *"the one with the spiral"*).
-- **Sandboxed by design**: sketches run in an `<iframe sandbox="allow-scripts">` (an opaque origin: no cookies, no
-  storage, no `/api/`) whose Content-Security-Policy refuses every network connection. Strokes go in and baked
-  strokes come out through `postMessage` only. The Lab works offline; only *Ask AI* needs a connection.
-
-**Install it. Draw in airplane mode.** Inkling is a progressive web app: **☰ → Install Inkling** (or Safari's
-Share → Add to Home Screen) puts it on your home screen, and it opens with no signal. Offline is a studio, not an
-error page: pen, layers, frames, the shapes kit, stamps, effects, **〰 paths**, and **quick moves** all work, and Flipbook picks a
-quick move from your words (*"hop in the snow"* → 🐇 Hop + ❄️ Snow, plain math). Everything that needs the internet
-(Gemini, Voyage search, your library, sharing, voice) is hidden *and* refused before a request is even made.
-Your drawing is kept on this device as you go (IndexedDB), so a reload, a crash, or a dead battery mid-flight
-picks up where you left off; save it to your library when you're back online. The service worker caches only the
-app shell, never `/api/`, so private art never sits in a cache. Signing out removes the on-device draft.
-Your craft doesn't need a signal. AI is the optional part.
-
-**A starter pack.** An empty library gets ready-made assets (Little Fox, Pine Tree, Red Rocket, Rocket Ship),
-copied from the shared demo **with their search vectors**: findable right away, no new AI calls. It arrives
-once per member (not again after you clear them out); the finder offers it again anytime the library is empty.
-
-**Your art, multiplied (no AI involved).** Plain computer mechanics multiply your own lines:
-
-- **⌘/Ctrl+C, V, D**: copy, paste, and duplicate a layer (or copy an asset card and paste it, linked).
-- **✦ Shapes & brushes** (the stamp tool, or **K**): a built-in kit to build on. Brushes (star, heart, leaf,
-  cloud, grass, sparkle, flower, drop, bubbles, wave) and figures (a stick figure, house, tree, mountain, sun,
-  face), drawn in your ink color at your brush size. Plain geometry, no AI; kit strokes are labeled *kit*.
-- **🖌 Stamp brush**: any layer or asset becomes a brush. Tap to stamp it, drag to scatter a trail. The size
-  slider (or `[` `]`) sets its size. Stamped strokes keep their provenance, so AI-made strokes stay marked.
-- **1–7** pick ink colors, **K** picks the stamp brush, **?** shows every shortcut.
-
-**Drawing that feels right.** The canvas renders at your screen's full sharpness (retina included). Every
-line goes through a light stabilizer and is drawn as smooth curves; finger and mouse strokes get a brush-pen
-lead-in and lift-off, and a pencil's pressure is smoothed. A ring under the mouse or pencil shows the exact
-size and color of the next line. On touch screens, **two-finger tap undoes** and **three-finger tap redoes**.
-What's saved is still plain points, so the server renders every stroke exactly as you saw it.
-
-**Full screen** (**Focus**, or **F**) uses the device's real full screen where allowed, sizes the page as large
-as it fits, floats the toolbar, and fades every control while your pen is down. Phones held sideways get a
-one-row toolbar and the whole page; held upright, a hint suggests turning sideways.
-
-**No black box.** A live meter on the canvas (*✍ 100% your hand*) shows how much is yours and how much is AI
-drafts you accepted (and *code*, for lines a sketch moved); tap it for the full breakdown. Every animation keeps
-its p5.js source, so how a frame came to be is always readable. **☰ › Under the hood** explains Voyage AI,
-MongoDB Atlas, and Gemini in plain words, using your own canvas as the example.
-
-| | You | Inkling |
+| | Owns | Never |
 | --- | --- | --- |
-| **1. Draw an asset** | Draw in layers (try **Focus** or a **starter**); **✦ Refine** in one tap | Pressure, palm rejection; describes and tags it on save |
-| **2. Move it** | Drag it along a **〰 Path**, or say what happens and **🎞 Animate** | Your trail (or Gemini's poses) as keyframes; a shot of 10 s or more, saved as p5.js |
-| **3. Find it** | Words, voice, or your drawing; then an asset's own shots | Voyage AI + Atlas Vector Search over assets, and over one asset's shots |
-| **4. Share it** | **🔗 Save & share** a flipbook | A public link with a looping GIF. Your library stays private |
+| ✏️ **You** | the art: drawn here, or painted in your own tools and brought in layer for layer; every stroke is your hand, or your yes | — |
+| ✦ **Gemini** | suggestions: sparks, references, moments, refine *plans* | draws your asset; lands anything without a yes |
+| ◎ **Voyage AI** | memory: four views of every asset, and the patterns across them | decides what you see first without saying which view found it |
+| ◆ **MongoDB Atlas** | the asset: one private document per asset, every version | lets a query leave your account |
+| ⤓ **Your animation software** | animation | gets a flattened, unnamed picture: layers arrive named, on one shared canvas |
 
-Good to know:
-- **Voice** uses your browser's speech service (HTTPS or localhost; audio may go to its provider). Inkling
-  never submits the words until you do.
-- A saved backdrop joins a new scene as editable layer copies; later edits to the backdrop don't flow in.
+That last row is the Stripe lesson: master your layer and leave the rest to the tools built for it. Inkling doesn't
+try to be your timeline. Animation will come back later, rebuilt on top of great assets, not instead of them.
 
-Built on **MongoDB Atlas** (art, frames, metadata, and vectors in one place), **Voyage AI** (one embedding
-space for drawings and words), **Gemini** (drafts you accept or skip), and **m-stash** (private accounts).
+**One native shape.** An asset is one document: its layers and strokes (pressure, drawing order, who made each), its
+four Voyage vectors, its art math, history, lineage, and the shelf of sparks the artist kept. **What's read together is
+stored together**, so opening an asset is one read. Only what's opened on demand lives beside it: earlier versions, and
+the sparks' pictures.
 
-**Start here:**
-- **Use it:** [the guided tour](docs/TUTORIALS.md): short tutorials with screenshots.
-- **Run it locally:** `cp .env.example .env` (add `VOYAGE_API_KEY` and `GEMINI_API_KEY`), then
-  `docker compose up --build -d --wait --wait-timeout 900` and
-  `docker compose exec -T studio python -m backend.seed_demo`. Open <http://localhost:8000>.
-- **Deploy it:** [Render + hosted Atlas, step by step](docs/deploy-render.md) (one Blueprint: [`render.yaml`](render.yaml)).
-- **Why it exists:** [The Calculator Didn't Kill Math](hlog.md) (a 5-minute read).
-- **How search works:** [Saving Is Searching](blog2.md): Voyage multimodal embeddings, MongoDB Atlas Automated Embedding for code, and animations as code (a 6-minute read).
-- **The Lab:** [Your Strokes, as Numbers](blog-lab.md): p5.js, AI-written sketches, Sign it, and remixing code (a 5-minute read).
-- **Lessons for builders:** [The Index Was PENDING Forever](blog-autoembed.md): MongoDB Automated Embedding on hosted Atlas vs Atlas Local, and a fallback that works everywhere (an 8-minute read).
-- **What's next:** [NEXT-STEPS.md](NEXT-STEPS.md). **Notes on m-stash:** [m-stash-newbie.md](m-stash-newbie.md).
+**Trust by construction, not by policy.** Every `/api` call is bound to one owner before any endpoint runs; every
+query and vector index filters by that owner. Every stroke carries its provenance from the moment it's drawn, so
+*how much of this is the artist's hand* is arithmetic, not a claim. Every AI step is a preview first, and lands in the
+asset's audit trail, kept or skipped.
 
-> Brand note: "Inkling" has been used by other products (e.g. a discontinued Wacom pen). Do a trademark
-> search before any public launch.
+**Flow is the product.** The paper is the artist's; AI keeps to its lane. On wide screens every AI panel docks in
+the **AI rail** beside the canvas (the canvas slides narrower to make room), so nothing AI shows ever covers the
+drawing, and a spark you start drawing stays there as your brief. Each AI tool wears its state (a breathing dot while
+it works, a green one when a result waits), so you never stop to wait. One key per tool (`I` Spark, `H` Reference,
+`M` Moment, `R` Refine, `⌘S` save), and nothing else talks over the paper. On phones the panels float, and touching
+the paper puts them away.
+
+<p align="center"><img src="docs/screenshots/06-perspectives.png" alt="One query, four perspectives: a sly woodland animal finds Little Fox first in every view" width="820"></p>
 
 ---
 
-## Reference
+## Create → Save → Find & browse → Export
 
-### 🔐 Accounts: every library is private
+**⤒ Bring in your work.** Drop a file anywhere (or tap **Bring in your work**): a **PSD** from Photoshop, Procreate
+(Share → PSD), Clip Studio Paint, or Affinity; an **OpenRaster** file from Krita, GIMP, or MyPaint; or a PNG, JPEG, or
+WebP. Every layer comes in by name, opacity, and visibility, its **pixels exactly as painted** (never traced, never
+redrawn), and the file becomes an asset: named after the file (*fox_final_v3.psd* is "Fox"), typed, described, and
+tagged by Gemini, embedded four ways by Voyage, searchable at once. Keep painting in your app and drop the same file
+again: it's the asset's **next version**, and the layers you drew here in Inkling stay on top. An unchanged file
+changes nothing. Draw over imported layers, ask for a spark, a reference in their style, or a moment; export them
+back out as PSD, ORA, SVG (pixels embedded), or PNG.
 
-Inkling opens on a sign-in screen. Accounts are [m-stash](https://m-stash.onrender.com/llms.txt) members
-(email + password; the m-stash username is derived for you). After sign-up, a welcome sheet offers
-**Start with the demo library** (a private copy of Little Fox, Red Rocket, a near-duplicate, and 6 scenes including a 6-frame flipbook)
-or **Start fresh**. The account button (top right) shows your library and signs you out.
+<p align="center">
+  <img src="docs/screenshots/03a-drop-to-bring-in.png" alt="Drop a file anywhere: the whole window welcomes it" width="49%">
+  <img src="docs/screenshots/03b-bring-in.png" alt="A painted PSD brought in: six layers, soft shading and all, exactly as painted" width="49%">
+</p>
 
-How it's locked down:
+**✏️ Create an asset.** Layers, pressure, shapes with fills, an eraser per layer, a stamp brush made of your own art,
+starters (beach, mountains, a city, a character sheet), and Focus mode for finger and pencil. Rough is fine. Bring
+in a picture (a scan, a photo of your sketchbook): it's traced into editable strokes right in your browser.
 
-- **Every `/api` call has an owner.** A middleware binds each request to the signed-in member before
-  any endpoint runs; the shared app object refuses unscoped data access (fails closed). Every read,
-  write, delete, aggregate, and **Atlas Vector Search** carries `owner`, which is a filter field on every
-  vector index, so one member's search can never rank another's drawings.
-- **The token never reaches page scripts.** The browser posts email + password to Inkling
-  (`/api/auth/signup`, `/api/auth/login`), which talks to m-stash server to server and keeps the token
-  only in an `HttpOnly`, `SameSite=Strict` cookie (so `<img>` previews work without exposing it).
-  Sign-in attempts are throttled per address.
-- **m-stash decides who you are.** Tokens are checked with m-stash's `GET /v1/auth/verify` (cached for
-  5 minutes); the member id comes from its answer, and tokens for a different app are refused.
-- **Copies, not shares.** The demo library is copied into your space under fresh ids (vectors included,
-  nothing re-embedded), with every link, lineage, element, and frame id remapped.
-- **Hourly budgets per member** for billable calls: 60 Gemini drafts (`INKLING_AI_PER_HOUR`) and 600 Voyage
-  saves and searches (`INKLING_EMBEDS_PER_HOUR`). They're checked before the call, charged only on success,
-  shown in the account menu, and answered with a friendly 429 plus `Retry-After` when spent. Provider charges
-  can still apply if a generation succeeds but saving fails. Browsing, images, metadata edits, and the demo
-  copy are free.
-- Container scripts (seed, backfill, smoke test) act as a named owner with a service key derived from a
-  server-side secret, accepted only over loopback.
+**AI, when you ask.** Four tools in the toolbar, side by side, each a preview you keep (Enter), compare
+(**👁 Hold**), retry (**↻**), or skip (Esc):
 
-Configuration (`compose.yaml` defaults): `MSTASH_API`, `MSTASH_APP_KEY` (the publishable `pk_` key, safe to
-commit; never put an `sk_` key here), `MSTASH_APP_ID` (pins tokens to this app), and `INKLING_AUTH=off`
-for an offline, single-user studio. Work saved before accounts existed is assigned to the shared `demo`
-library by the setup job.
-
-### ✨ Starters: never face a blank page
-
-On an empty canvas, a strip of starters floats over the bottom of the paper. It fades the moment your
-pencil touches (the canvas never jumps under it) and comes back whenever the canvas is blank again.
-**✨ Starters** (under the canvas) opens them all anytime:
-
-| Starter | What you get |
-| --- | --- |
-| Blank | A clean sheet |
-| 🏖️ Beach, 🏔️ Mountains, 🌲 Forest, 🌃 City at night, 🪐 Outer space | A scene: sky / ground / props as separate editable layers |
-| 🧍 Character sheet | Faint blue proportion guides (5 heads tall) on their own layer, to hide when done; saves as an asset |
-| 🏀 Bouncing ball | An 8-frame flipbook with squash and stretch, ready to play (Space) and remix |
-
-Starters are plain vector layers with an empty **Draw here** layer on top. They're built in the browser,
-so there's no AI, no wait, and no cost. Their strokes are marked as starter-kit strokes (`kit: true`), so
-Breakdown never counts them as your hand.
-
-### 🧬 Process: every asset carries how it was made
-
-- **Drawing order and time**: every stroke stores its place in the drawing order (`seq`) and how long it
-  took (`ms`). AI strokes (`ai`) and starter strokes (`kit`) are marked at the source.
-- **Watch it being made** (Breakdown): replays the frame stroke by stroke in the order it was drawn
-  (*"Stroke 12 of 19 · ✍ your hand"*), calling out every AI stroke you accepted. **⬇ Save replay** records it as a
-  video (MP4 or WebM, made in the browser): a title card, the replay with captions burned in, and an end
-  card with the art math (*"19 strokes · 90% your hand · 23s pencil down"*). Proof of the hand, for a
-  portfolio or a client.
-- **Evolution** (Breakdown, assets): every saved version is snapshotted (`asset_versions`) with its art
-  math, so you can watch a doodle with low potential grow: *v1 4 strokes → v2 9 → v3 19*.
-- **Art math**: computed on every save and stored on the asset in Atlas: strokes, hand / AI / starter
-  counts, `hand_share`, ink length, pencil-down time, eraser passes, palette, and color families. Only
-  visible layers count, so hidden guides don't inflate it.
-- **Search by how it was made**: on the Assets tab, **✍ Mostly by hand** (hand share >= 80%) and color
-  dots (*has red*) filter both browsing and Voyage search, as Atlas vector-index filters (`hand_share`,
-  `colors`). Asset cards show their hand share and palette.
-
-The demo seed adds **Little Fox**: a 4-stroke pencil doodle (v1), clean line art (v2), then color, with
-two accepted AI whiskers (v3), so Evolution and the replay have a story to tell.
-
-### Drawing: layers, shapes, eraser, move
-
-| Tool | Key | Notes |
+| Tool | You say | You get |
 | --- | --- | --- |
-| Pen | B | Pencil pressure; fingers and mice get a brush-pen feel (slow lines swell, quick flicks thin) |
-| Eraser | E | Erases only within the active layer; lower layers show through |
-| Line | L | Shift snaps to 45° |
-| Rectangle | R | Shift for a square; **Fill** toggles a fill color |
-| Ellipse | O | Shift for a circle; **Fill** toggles a fill color |
-| Move layer | M | Slides the whole active layer (clamped to the canvas) |
-| Fix a spot | S | AI assist on a region (also in Ask AI) |
-| Focus | F | Full-screen paper; Esc or **Done** to leave |
+| 💡 **Spark** (`I`) | nothing; it's for artist's block | One prompt to draw, a playful rule, and *why it fits* (it reads your canvas and your library, or a pattern Voyage found). **✏️ Draw it** pins it above the canvas; **✦ Sketch a start** adds a faint blue-pencil layer. |
+| ✋ **Reference** | *"a left fist"*, *"the paw from behind"* | Just that part, drawn in your layer's style, traced into strokes in your ink on its own layer beside your work: look at it, trace it, or delete it. |
+| 🎬 **Moment** | *"on a stormy pier at night"* | Your drawing in a scene. Your own pixels are pasted back over the result, so your lines are untouched; the backdrop becomes its own bottom layer, and the full-color picture is kept with the asset. |
+| ✦ **Refine** | a layer, and how (optional) | Gemini sees your strokes numbered and answers with edits from a small vocabulary (`smooth`, `line`, `curve`, `circle`, `ellipse`, `close`, `delete`, `transform`), never a redraw. The studio runs the plan with exact geometry. |
 
-Seven big ink swatches sit one tap away (plus a picker for any color). Once a pencil
-touches the canvas, fingers and palms stop drawing (palm rejection). `[` / `]` change the
-size. Cmd/Ctrl+Z undoes and Shift+Cmd/Ctrl+Z redoes. Undo covers everything: strokes,
-shapes, accepted AI, layers, and frames.
+<p align="center">
+  <img src="docs/screenshots/04-spark.png" alt="AI Spark: one prompt, a rule, and why it fits the artist's library" width="49%">
+  <img src="docs/screenshots/04c-reference.png" alt="AI Reference: a paw drawn in the artist's style, beside their doodle, as a preview" width="49%">
+</p>
+<p align="center"><img src="docs/screenshots/04d-moment.png" alt="AI Moment: the artist's doodle, untouched, on a sunny windowsill" width="620"></p>
 
-The **Layers** panel (top = front) adds up to 12 layers, toggles visibility,
-sets per-layer opacity, reorders, deletes, and renames (double-click a name).
-New strokes, shapes, and accepted sparks go to the active layer; hidden layers
-can't be drawn on. **Clear** resets to one empty layer and is undoable. All
-layers (including hidden ones) are saved and restored; the saved preview,
-embedding, sparks, and PNG export use what's visible, exactly as composed.
+**💾 Save: AI describes it, Voyage embeds it four ways.** Leave the name, description, or tags blank and Gemini
+writes them from the picture (what you write always wins). Before a *new* asset is saved, its look is checked
+against your library: *"This looks like Red Rocket (v1). Same thing?"* Every save is a new **version**; all of them
+are kept, with art math (strokes, hand share, ink, palette) and an audit trail of every AI step you took or skipped.
+The sparks you kept while making it (the idea, references, moments) join its **💡 Sparks** shelf, on its page.
 
-### ✦ AI helpers: sketch, fix, refine, or grow variations
+**◎ Find it from any angle.** One query, embedded once, ranked four ways:
 
-The toolbar keeps one AI button up front: **✦ Refine**, one tap, no prompt (see *Draw → Move → Find*). Open
-**AI helpers** for the other drawing workflows; each has examples you can tap.
+| View | What Voyage embedded | Finds |
+| --- | --- | --- |
+| ◐ **Whole** | the picture and its words, together, as one interleaved input | the best overall match |
+| 👁 **Looks like** | the picture alone | shape, line, color, composition |
+| 💬 **Means** | the name, type, and description alone | what it *is*, however it's drawn |
+| # **Tagged** | the tags alone | the shortest summary of what it is |
+| ✦ **Blended** | reciprocal rank fusion of the four | what several perspectives agree on |
 
-- **Sketch a layer**: "a dragon curled up asleep". In 5-10 seconds a blue-pencil draft (up
-  to 40 strokes) draws itself in. **Use sketch** (Enter) adds it as its own layer at 60%
-  opacity *below* your ink. It's plain vector strokes: erase parts, redraw over it, hide it.
-  **Skip** (Esc) discards it, **↻** asks again, and one Undo removes it.
-- **Fix a spot**: "make the eye look left", then drag a box around the spot (or tap it).
-  Gemini proposes 1-8 strokes in your colors and weights, previewed until you accept. **S**
-  does the same with a box and also offers a **trace guide** (a faint image to draw over,
-  never saved).
-- **Refine**: get suggestions for what the drawing could use next, or write your own prompt.
-  Gemini changes only the target layer; you preview the result and keep or skip it.
-- **Grow variations**: "a battle: different weapons and poses". If the drawing isn't
-  saved yet, Inkling asks you to save it first, because a variation links to an exact asset
-  version. Then the plan opens (below).
+The query can be **words** (*"a sly woodland animal"*: none of those words are on the fox), **your drawing** (the
+canvas becomes the query), **a picture** (a photo, a scan, a reference; never stored), any **mix** of those
+(*your doodle + "with whiskers"*: Voyage embeds them as one interleaved input), or **another asset**, whose own four
+vectors are the query, view for view, with **no new embedding**. Every result shows where it ranked in each view
+(`◐ 1 · 👁 3 · 💬 1 · # 2`), and every search says what it cost (*1 Voyage embedding · 4 Atlas vector searches ·
+540 ms*). Filters (*✍ mostly by hand*, *has red*, type) apply to every view before ranking. **⌘/Ctrl+K** searches
+from anywhere.
 
-Up to three AI requests run at once while you keep drawing. AI-made strokes carry a
-provenance flag (`ai: true`) that survives accepting and editing.
+<p align="center">
+  <img src="docs/screenshots/08-search-by-drawing.png" alt="A rough doodle as the query, with each hit's rank in all four views" width="49%">
+  <img src="docs/screenshots/09-asset-page.png" alt="An asset's page: its own vectors find look-alikes and kin, view for view" width="49%">
+</p>
 
-### ✦ Variations: one asset in, a whole cast out
+**✦ Browse by pattern.** The vectors every asset already has, compared across the library (no new embeddings; a few
+hundred assets take well under a second):
 
-From **Ask AI**, an asset card's **✦ Variations**, or **Where used?**:
+| Pattern | How Voyage sees it | The opportunity |
+| --- | --- | --- |
+| 🧩 **Sets and their gaps** | k-means on the *meaning* vectors, labeled by shared tags | A set with props but no backdrop: **💡 Spark** one, seeded with the set |
+| 👁 **Look alike, mean different things** | unusually close in *look*, not in *meaning* (z-scores per view) | A silhouette worth reusing, or two designs too easy to confuse |
+| 💬 **One idea, drawn two ways** | close in *meaning*, not in *look* | Pick a model sheet, or keep both styles on purpose |
+| ◐ **Near-twins** | nearly identical *look* or *whole* | Merge them, or keep one as a version of the other |
+| 🌱 **One of a kind** | far from everything as a *whole* | Grow variations, or give it company |
 
-1. **Plan**: say what they're for and how many (2-9). Gemini writes one *name + brief* per
-   variation ("Laser Cannon Upgrade: mount dual cannons on the fins"). **Edit any line**,
-   remove some, add your own. Nothing is drawn yet.
-2. **Draw**: for each brief, Gemini reads your actual strokes (numbered polylines) and
-   returns *which of your strokes to keep verbatim* plus only the new strokes it needs.
-   Kept strokes are byte-for-byte yours. Each card says what happened (*"✍ 5 of your 5
-   strokes kept, ✦ 4 added"*), and **✦ Changes** fades your ink so only the AI's additions
-   stand out. Three draw at a time, in about 4-8 s each.
-3. **Keep / Finish by hand / ↻**: **Keep** saves it as an asset with its lineage (`origin`:
-   parent, version, brief, kept/added counts). **Finish by hand** opens it on the canvas
-   first. **Build a scene** places the original plus everything kept as linked layers in a
-   two-row formation, ready to draw into.
+<p align="center"><img src="docs/screenshots/08b-patterns.png" alt="Patterns: a rocket set with no backdrop yet, and a pizza that looks like the moon" width="620"></p>
 
-Lineage is exact, not guessed: **Where used?** shows a 🌱 **Family** section (the original,
-its variants, and siblings), and family members are left out of "similar assets".
 
-### 🔍 Breakdown and the audit trail
+**⤓ Export it.** From an asset's page, a library card, the studio (⌘/Ctrl+E), or the canvas before you even save:
 
-**Breakdown** (on an asset's page, or the **✍ your hand** meter) takes any canvas, asset,
-or scene apart:
+| Format | What's in it | Opens in |
+| --- | --- | --- |
+| **SVG** | One `<g>` per layer (Inkscape layer markup), named, with opacity and visibility. Strokes stay editable centerline paths; pen pressure becomes runs of equal width, exactly as the studio paints them. Erasers become masks; AI strokes carry `class="ai"`. | Adobe Animate, Toon Boom Harmony, OpenToonz, Illustrator, Inkscape |
+| **PSD** | One pixel layer per Inkling layer (name, opacity, hidden), trimmed to its ink, PackBits-compressed, with a merged preview | Photoshop, Harmony, Animate, TVPaint, Clip Studio Paint, Krita, OpenToonz |
+| **ORA** | OpenRaster: layer PNGs + `stack.xml` | Krita, GIMP, MyPaint |
+| **PNG** | The visible drawing on transparency, full canvas or trimmed | anything |
+| **ZIP** | All of the above, one transparent PNG per layer, `strokes.json` (the native layered strokes), `metadata.json` (name, tags, description, version, art math, who made which strokes, the history), and a README | your pipeline |
 
-- **Who made it**: the share of strokes from your hand, AI you accepted, and reused assets
-  (including how many of those were AI-added in variations).
-- **Layer by layer** (and frame by frame for flipbooks): an exposure sheet with a thumbnail
-  per layer per frame, ◆ asset links, and ✦ AI badges.
-- **Asset by asset**: each placed asset, its version, and where it appears.
-- **How it got here**: the history. The studio records what you did since the last save
-  (*AI sketch "a fox" accepted*, *Skipped AI fix "make the eye look left"*, *Placed Red
-  Rocket v2*, *Drew 34 strokes by hand*), and the server adds its own events (saves and
-  versions, variations with their briefs, one-tap updates, confirmed look-alikes, status
-  changes). Capped at the last 300 per asset or scene.
+Sizes 1×, 2×, or 4× (up to 4000×2600). Every asset shares one 1000×650 canvas, so registration lines up across
+assets. Any saved version exports exactly as it was. No AI runs here.
 
-### 🎞 Flipbooks, under the hood
+<p align="center"><img src="docs/screenshots/10-export.png" alt="Export: ZIP, SVG, PSD, ORA, PNG, at 1x/2x/4x, any version" width="620"></p>
 
-**🎞 Animate** (Enter in the box, or **A**) saves and tags a new or changed drawing, then Gemini
-imagines a scene and chooses key poses. The studio calculates the in-between frames from your own strokes.
-**Keep** makes the frames editable; **Try again** creates another preview. Save the scene to find it later.
+---
 
-**〰 Path** is the free, hands-on version: drag a layer along a trail and the trail becomes its keyframes (up to
-24 per layer, evenly spaced by arc length, or by your finger's own timing; with **⟲ Turns**, rotation follows the
-trail's heading, unwrapped so it never spins the long way). Paths on up to four layers share one take, and the
-motion is saved as `by: "path"` with the trail in words as its note, so the shot is findable by what happens.
-Every shot is at least 10 seconds: a shorter move (a quick move, or **Faster**) plays out, then holds its last pose.
+## Every stroke has an author
 
-The **🎬 Direct…** sheet (the director's pitches) is still in the code but no longer on the main surface. It works in three steps:
+- **Process**: every stroke keeps its drawing order (`seq`) and time (`ms`); AI strokes (`ai`) and starter strokes
+  (`kit`) are marked at the source. **🔍 Breakdown** shows who made it (your hand, AI you accepted, placed assets,
+  starter kit), layer by layer, every version (*v1 4 strokes → v2 9 → v3 19*), and the history. **✎ Watch it being
+  made** replays it stroke by stroke, and **⬇ Save replay** records that as a video.
+- **No black box**: **☰ › Under the hood** explains Voyage AI, MongoDB Atlas, and Gemini in plain words, with your
+  own canvas as the example.
+- **Your art, multiplied, no AI**: copy, paste, duplicate (⌘C, ⌘V, ⌘D), a shapes kit, and any layer or asset as a
+  stamp brush. **◆ Place** an asset onto the canvas to build a line-up or a new asset from parts (saved, placed
+  layers become its own strokes). **🌱 Variations** (from an asset's page): AI keeps your strokes verbatim and adds
+  only what each brief needs; every variation stays linked to its original.
+- **Offline**: install it (a PWA) and draw in airplane mode; your drawing is kept on this device. AI, search, and
+  layered exports wait for the signal (the canvas still exports a PNG offline).
 
-1. **The cast.** What moves: placed assets by default, or any drawing on the canvas. **+ Add** drops in a
-   backdrop (Beach, Mountains, Forest, City at night, Outer space) and your assets. With a backdrop set,
-   **Voyage casts** your library for it: the words *"characters and props that belong in a Beach scene"*
-   are ranked against your drawings' pictures in one vector space (✦ = fits).
-2. **Direct it.** An AI director looks at the frame and pitches three shots (title, logline, who moves, and
-   a plain-language direction anyone can edit). Instant ideas from your layer names show while it thinks;
-   pitches are cached per composition. **✦ Animate this** (or write your own) makes one AI call that
-   returns **labelled keyframes** for your layers: *anticipation, takeoff, apex, squash, settle*.
-3. **How long.** 3, 5, or **10 seconds** (80 frames at 8 fps). **⚡ Quick moves** (Lift off, Hop across,
-   Float, Walk, Spin, Bounce, Push in, Shake) are free, instant, and need no AI.
+---
 
-The preview plays on the canvas with the motion drawn on: one dot per frame along the path, ◆ keyframes
-with their labels, and a timeline with a playhead. **◆ How it works** opens *Animation, demystified*, on
-your own shot: the keyframe poses, the in-betweens (80 frames, 10 keys, 70 computed), *spacing is speed*,
-the numbers behind each pose (move, squash and stretch, turn), and the animation principles used. Keep it
-(**Enter**), skip it (**Esc**), or make it **Softer** / **Bigger** without another AI call.
+## Run it
 
-Every frame is your own strokes, posed by numbers, never redrawn. Saved, frames 2..N store *"frame 1's
-layer, posed by this transform"* (`ref` + `xf`), so a 10-second shot is ~60 KB, and a new asset version
-flows into every frame automatically. Drag anything in any frame with **Move** (M); a frame you change is
-stored as drawn. **Space** plays, `,` and `.` step, **N** adds a frame by hand. Up to 80 frames per scene.
-The direction (who, prompt, keyframes) is saved with the scene, shown in **Breakdown → 🎬 How it moves**,
-and embedded with it, so the scene is findable by what happens in it.
-
-### 🔗 Share it: a link anyone can watch
-
-**🔗 Save & share** (on an animated scene) saves it, renders every frame into a looping GIF on the server,
-and gives you a link: `/s/<token>`. The page shows the clip, the direction, the cast, the keyframe beats,
-and the animation principles in plain words, with **Download GIF** and **Make one like it**. It's a
-snapshot: share again after editing and the same link updates. **Stop sharing** turns the link off.
-The token (unguessable, 16 characters) is the only permission; nothing else in your library is public.
-
-### 🔍 Search by meaning: assets, then their shots
-
-Search is for **assets**. The library and the finder (**⌘/Ctrl+K**) rank your assets by meaning with one Voyage
-embedding and one Atlas vector search over each asset's picture, name, description, and tags. Try *"a spaceship"*
-(nothing is named that) or *"a cute animal"*.
-
-- **Words**: "a red rocket with a round window". Voyage embeds pictures and words into one space.
-- **✏️ Your drawing**: the canvas becomes the query, matched against each asset's cropped ink.
-- **◎ Similar**: an asset's own stored vector is the query (no new embedding).
-
-**Shots are found from the asset that stars in them.** Open an asset and its page lists every shot that placed it;
-the search box there runs `GET /api/shots?asset_id=…&q=…`, an Atlas vector search over shots *filtered to that
-asset* (`asset_ids` is a filter field of the shots index). Shots embed a *story* (their direction or path, beats,
-cast, and layer names) plus an AI-written description next to their picture, so *"jumping over the trees"* finds
-the shot even if its first frame doesn't show it. Frames are still embedded per frame (`shot_frames`) for
-look-alike checks; for scenes saved before frames were indexed, run
-`docker compose exec -T studio python -m backend.backfill`. Scene **code** search lives in the Lab (**◎ Similar code**).
-
-### Descriptions and tags: auto, editable
-
-Saving an asset or a shot with a blank description or no tags asks Gemini to write them from the picture (one
-call: a one- or two-sentence description and 3-8 tags). For shots it also hears what happens (its length, its
-direction or the path in words, and its cast), because frame 1 alone can't show motion. Anything you wrote is kept.
-**✦ Write them** (in *Description & tags*) previews them first (`POST /api/describe`). Both are embedded with the
-asset's name and picture, so they make it findable by plain words. If Gemini is unavailable, the save still
-succeeds and the app says so.
-
-### Assets, scenes, and "where is this used?"
-
-In the save panel, choose what you're saving (the API calls scenes *shots*):
-
-- **◆ Asset** (default): a reusable character, prop, background, or effect. Saving an asset
-  you opened makes a new **version**. Saving a *new* one first asks Voyage for look-alikes
-  already in your library (`SIMILAR_ASSET_MIN_SCORE`, default 0.75), offering
-  **Save as v3 of Red Rocket** or **No, it's new**.
-- **🎞 Shot**: an animation (or any canvas with placed assets). The studio switches to Shot by itself when there
-  are frames or placed assets. Project, sequence, status, and artist still exist in the API, with plain defaults.
-
-On an asset's page, **◆ Place** drops it into the canvas: drag a box (or tap)
-and it becomes a *linked* layer (`◆ v1` in the Layers panel). Draw the rest of the scene
-around it and save as a Shot. Saving a shot indexes every visible layer as its own
-element, cropped to its ink, with the shot's metadata alongside its vector.
-
-**An asset's page** answers "which shots use this?" in one query, in plain-language groups:
-
-- **🔗 Linked uses**, *like a shortcut to an original file*: shots built by placing the
-  asset. Inkling knows the exact spot and version. Shots on an older version say
-  "Shows v1. The asset is now v2." **Update to v2** (or **Update all**) swaps the new
-  drawing into the same spot; the old one is kept as a hidden backup layer.
-- **👀 Look-alikes**, *like a reverse image search across your shots*: Voyage compares the
-  asset's picture with every shot layer, so it finds redrawn, copied, or never-linked uses.
-  A meter shows how similar (hover for the score; it isn't a percentage chance).
-  **Yes, it's this asset** links that layer without changing the drawing.
-- **🌱 Family** and **🧬 Similar assets** (under *More like it*): its original and variations, and other assets
-  that look like this one (e.g. Sam's "Rocket Ship" next to "Red Rocket"), before your
-  library splits in two.
-
-Look-alikes below `WHERE_USED_MIN_SCORE` (default 0.75) are hidden; 0.82 and up
-reads "Very similar".
-
-Built to be self-explanatory: one box with three buttons up front, **tooltips** on every control (hover or
-keyboard focus), a **? Help** page with an analogy for every concept, and *what's next?*
-buttons after each save (e.g. save an asset, then **Use it in a scene** or **✦ Make variations**).
-
-Seed the shared demo library that new members can
-copy (billable Voyage calls; it's written as the `demo` owner; the production is skipped if project `demo` already has shots,
-a near-duplicate *Rocket Ship* asset is added once so **Similar assets** has something to show, and a
-6-frame liftoff flipbook, SQ040_0020, for **Breakdown**):
+Requires Docker with Compose v2 (Atlas Local needs ~2 GB RAM), a [Voyage AI](https://dash.voyageai.com) key, and a
+[Gemini](https://aistudio.google.com/apikey) key. No hosted cluster needed.
 
 ```sh
-docker compose exec -T studio python -m backend.seed_demo
-```
-
-See [NEXT-STEPS.md](NEXT-STEPS.md) for measured results, limitations, and the roadmap.
-
-### Start with Docker Compose
-
-Requires a running Docker engine with Compose v2, at least 2 GB free RAM and
-2 CPU cores for Atlas Local (plus capacity for the app/build), a Voyage AI
-API key with access to `voyage-multimodal-3.5`, and a Gemini API key (sparks and
-tags). No hosted Atlas cluster needed.
-
-```sh
-cp .env.example .env
-# Edit .env: set VOYAGE_API_KEY and GEMINI_API_KEY.
-```
-
-Defaults: `gemini-3.5-flash` (low thinking) for strokes and tags, and
-`gemini-3.1-flash-image` for guides; override with `GEMINI_TEXT_MODEL` /
-`GEMINI_IMAGE_MODEL`. Typical latency: tags ~2 s, strokes ~5 s, guides ~8 s.
-
-**One-line launch** (once the keys are in `.env`):
-
-```sh
+cp .env.example .env          # set VOYAGE_API_KEY and GEMINI_API_KEY
 docker compose up --build -d --wait --wait-timeout 900
+docker compose exec -T studio python -m backend.seed_demo   # the shared demo library (billable, once)
 ```
 
-Compose starts the official `mongodb/mongodb-atlas-local:8.0` image (including
-the search process), waits for its built-in health check, runs idempotent index
-setup, then starts the studio. The command succeeds only after the API confirms
-the vector index is queryable. The first image pull/build/index setup can take
-several minutes. A missing Voyage or Gemini key fails immediately before
-containers start. Keys are explicitly passed only to setup and the API, never the
-database or browser. Do not share `docker compose config` output: it includes resolved secrets.
+Open <http://localhost:8000>, sign up, and tap **Start with the demo library** (a fox in three versions, two
+rockets, a flying saucer, a moon and a pizza that rhyme, a pine, hills, a skyline, a cottage). API docs: <http://localhost:8000/docs>. Stop with
+`docker compose down` (never `-v`, unless you mean to delete the library).
 
-Open <http://localhost:8000> (the studio). Interactive API docs:
-<http://localhost:8000/docs>. Stop with `docker compose down`; drawings remain in
-the three named volumes for database data, replica-set configuration, and search
-indexes. Start again with the same one-line command. **Do not add `-v` to `down`**
-unless you intend to permanently delete the local library.
+Compose runs the official `mongodb/mongodb-atlas-local:8.0` image, then an idempotent setup job (collections, the
+vector index, a TTL index for unkept sparks, a one-time adoption of old "ideas" as assets, and a one-time re-embedding
+of assets saved before they had per-view vectors), then the studio. To use a
+hosted Atlas cluster instead, set `MONGODB_URI` in `.env` (Inkling needs 1 vector index, so the free M0 tier works).
+To deploy: [Render + hosted Atlas, step by step](docs/deploy-render.md). To learn the studio: [the guided tour](docs/TUTORIALS.md).
 
-Run a real end-to-end check (three synthetic demo drawings; billable Voyage and Gemini calls):
+**Checks:**
 
 ```sh
-docker compose exec -T studio python -m backend.smoke_test
-```
-
-This saves a rocket, a tree, and a sailboat, restores editable strokes and PNGs,
-verifies that a rocket query ranks the rocket first, checks auto-tags and
-tag-filtered search, runs one stroke spark and one guide spark, and round-trips
-a layered drawing (translucent filled shape, eraser, hidden layer). It then builds a
-throwaway production (two assets, five shots), checks exact and visual "where used",
-status filters, a metadata-only status change, and asset v2 outdated flags, and deletes
-that production again. It waits up to 90 seconds for eventual search indexing and leaves
-the three example drawings in your library. Re-running creates new copies. Unit tests below are offline and never use your key.
-
-Troubleshooting:
-
-```sh
-docker compose ps -a
-docker compose logs --tail=80 atlas setup studio
-```
-
-Drawings saved before tags existed can be tagged and re-embedded in place
-(billable Gemini + Voyage calls; only untagged drawings are touched):
-
-```sh
-docker compose exec -T studio python -m backend.retag
-```
-
-If setup fails, fix the reported issue and run the launch command again. When
-the index definition changes (e.g. a new filter field), setup recreates the
-vector index because Atlas Local rejects in-place vector index updates; stored
-drawings and embeddings are kept. The API
-does not start behind a failed setup job. No MongoDB port is published to the
-host; for database access, use `docker compose exec atlas mongosh`.
-Atlas Local has no database authentication in this private demo; do not attach
-untrusted containers to its network.
-
-### Optional: hosted Atlas instead
-
-Set `MONGODB_URI` in `.env` to your hosted Atlas URI before launching. The API and
-setup job will use that URI instead of the local default; the bundled local
-container still starts but is unused. Data is not migrated between deployments.
-
-- Use an Atlas cluster supporting Vector Search.
-- Allow your machine's public egress IP in Atlas Network Access (not `0.0.0.0/0`).
-- Use a database user with read/write access to `MONGODB_DB` (default
-  `animation_studio`) and permission to create/manage search indexes for setup.
-  URL-encode credentials in the connection string.
-- Run setup once before searching. It creates the collection and idempotently
-  creates/updates the vector index, waiting up to ten minutes for readiness.
-  After a model/index change, re-embed existing documents before searching.
-- `/health` is process liveness; `/api/ready` checks Atlas connectivity and vector
-  index readiness. Setup, credentials, networking, or quota problems produce
-  explicit errors; no fake search results or local-storage fallback are used.
-
-Compose binds **only to 127.0.0.1**. Accounts and per-member data isolation are built
-in (see Accounts), but this is still a demo, **not a hardened public service**: before
-hosting it publicly, put it behind HTTPS (with `TRUST_PROXY=1` the session cookie becomes `Secure`),
-and add rate limits on the AI endpoints and a privacy/retention policy. See
-[docs/deploy-render.md](docs/deploy-render.md). Drawing on
-mobile hardware requires access to the host; the default localhost binding
-intentionally does not expose it to other devices.
-
-### How it works
-
-FastAPI serves the existing demo, the drawing UI, and the API from one origin.
-The backend renders a canonical PNG from bounded, validated vector strokes.
-Drawings are stored as layers (`name`, `visible`, `opacity`, `strokes`). Shapes
-are strokes along their outline with an optional `fill`; eraser strokes have
-`erase: true`. The backend composites visible layers bottom-up exactly like the
-browser (per-layer sheets, erasers cut within their sheet, opacity, then onto
-white), so the saved PNG matches the canvas. Drawings saved before layers
-existed (a flat `strokes` list) open as one layer.
-
-Cinematlas `core.Atlas` fuses the title, description, tags, and image into **one
-Voyage multimodal vector** per drawing and stores it in the Atlas `drawings`
-collection, with `tags` declared as a vector-index filter field. The same
-document stores editable strokes, tags, a PNG preview, and a UTC creation time.
-
-Sparks render the current strokes server-side. For **strokes**, Gemini sees the
-whole canvas (selection boxed) plus a close-up and returns a few polylines in
-close-up coordinates; the backend maps them onto the canvas, smooths them
-(Catmull-Rom), clamps them inside the selection, and validates them like any
-artist stroke. For **guides**, the image model sees the selection with
-surrounding context (so a lone eye is drawn as the face's *other* eye); the
-backend keeps only the selected area and turns white paper transparent. Atlas Local is the default system of record and vector search engine;
-hosted Atlas is optional.
-
-Because every collection shares one Voyage space, `/api/find` reuses a single query vector across
-collections instead of re-embedding per search. It uses Cinematlas collection internals
-(`_query_vector`, `_vector_search`) of the pinned version, so recheck them when upgrading Cinematlas.
-
-Natural-language queries use the same Voyage model and Atlas Vector Search.
-Results are ordered by vector similarity, not confidence percentages. New saves
-appear immediately in the latest-drawings list but can take time to appear in
-vector search because indexing is eventually consistent. “Browse latest” shows
-the newest 30 drawings; search returns up to 12 matches.
-
-Saving sends the drawing and its text to **Voyage AI** for embedding and stores
-the artwork in **Atlas Local** (or hosted Atlas when configured). Searches also
-call Voyage AI. Sparks, tag suggestions, and auto-tagging on save send the
-rendered drawing, title/description, and spark prompt to **Google Gemini**.
-These operations can incur usage charges; no external calls happen merely from
-drawing, undo, accepting/dismissing a spark, or PNG export. Keep credentials server-side in `.env`, which is excluded from Git and
-Docker build context. Do not save sensitive artwork. The original playground
-still uses its existing external CDN dependencies; the drawing page has no
-external scripts or fonts.
-
-This release focuses on drawings, not video ingestion or animation-setting
-persistence. Cinematlas is used directly, not reimplemented.
-
-### Local development and tests
-
-Python 3.12 is used in Docker. For development:
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements-dev.txt
-# Export MONGODB_URI, VOYAGE_API_KEY, and GEMINI_API_KEY in your shell first.
-.venv/bin/python -m backend.setup
-.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Offline tests (no credentials, no billable provider calls; accounts are faked):
-
-```sh
-.venv/bin/python -m pytest backend/tests -q
+.venv/bin/python -m pytest backend/tests -q            # offline: no keys, no billable calls
 node --check studio.js
+docker compose exec -T studio python -m backend.smoke_test   # live: billable Voyage and Gemini calls
 ```
 
-GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on every push and pull
-request, plus `pyflakes` and a build of the Docker image Render deploys. Refresh the docs' screenshots and the
-link-preview card with `python docs/capture_screenshots.py --with-ai` and `python docs/make_social_card.py`.
-
-API: `POST /api/drawings` accepts JSON with `title`, `description`, `layers`
-(1-12; each `name`, `visible`, `opacity` 0–1, `strokes`; each stroke: hex
-`color`, `width` 1–40, `points` with normalized `x`, `y`, `pressure` 0–1,
-optional `erase` and hex `fill`; erasers can't fill), and optional `tags` (up to
-12; 1-30 lowercase letters, digits, spaces, hyphens). A legacy flat `strokes`
-list is accepted as one layer (send one form, not both). At least one visible
-non-eraser stroke is required. Limits: 2 MiB per request, 1,000 strokes and
-shapes, 20,000 total points.
-The response's `tags_status` is `provided`, `auto`, or `unavailable`.
-`GET /api/drawings[?tag=]` lists recent drawings; `GET /api/search?q=...[&tag=]`
-searches; `GET /api/tags` returns tag counts; `GET /api/drawings/{uuid}` restores
-editable source and tags; the corresponding `/image` route returns a PNG.
-`POST /api/tags/suggest` takes `title`, `description`, `layers`.
-`POST /api/assets/{uuid}/variations/plan` (`goal`, `count` 1-9) returns `items` of `{name, brief}`.
-`POST /api/assets/{uuid}/variations` (`brief`) returns one preview: `strokes` (kept artist
-strokes verbatim, then new ones marked `ai: true`), `kept`, `added`, `source_strokes`, `note`,
-and `source` (`asset_id`, `version`). Nothing is saved; keep it with `POST /api/assets` plus
-`origin` (`asset_id`, `version`, `brief`, `kept`, `added`).
-Any stroke may carry `ai: true` (provenance). Assets and shots accept `history` (up to 60 new
-events per save: `at`, `by` artist/ai/studio, `action`, `detail`), which the server appends
-to the stored trail with its own events. `GET` on an asset returns `origin` and `history`.
-`GET /api/assets[?q=&type=&hand_min=0-1&color=red|orange|yellow|green|blue|purple|pink|brown|black|white|gray]`
-filters by art math. Every asset response carries `stats` (`strokes`, `hand_share`, `ink_px`, `draw_ms`,
-`palette`, `colors`, ...). `GET /api/assets/{uuid}/versions` lists every saved version with its stats;
-`/versions/{n}/image` returns that version's PNG. Strokes may carry `seq` (drawing order), `ms` (time to
-draw), `ai`, and `kit`.
-`GET /api/frames[?q=&asset_id=&project=&sequence=&status=]` lists frames (`shot_id`, `frame`, `frames`,
-`code`, ..., `assets`, `image_url`, `score` when searching) by words, by placed asset, or latest first;
-`GET /api/shots/{uuid}/frames/{n}/image` returns a frame PNG. `POST /api/search/sketch` (`scope`:
-asset/shot/frame/idea, `layers`) searches with a drawing.
-Shots accept `frames` (frames 2-80, each `{layers}`; `layers` stays frame 1, which is the
-thumbnail, the vectors, and the elements) and `fps` (4/6/8/12/24). A frame layer may be a reference,
-`{name, ref, xf?}`: frame 1's layer `ref`, posed by `xf` (`x`, `y`, `sx`, `sy`, `r`, pivot `px`, `py`), so
-the strokes are stored once. Shots may carry `motion` (`by` ai/preset, `prompt`, `note`, `seconds`, `fps`,
-`strength`, `tracks` of labelled keyframes). Shot requests may be up to 8 MiB.
-`POST /api/animate` (`subjects`: `{id, name, box}` 1-8, `layers`, optional `prompt`, `title`, `seconds` 1-10,
-`backdrop`, `asset_ids`) streams `application/x-ndjson`: progress steps (`pitch`, unless directed, and
-`choreograph`), then `{"type": "result", "idea", "motion"}`, or `{"type": "error", "status", "detail"}`.
-`GET /api/find?q=` returns `assets`, `scenes`, `frames`,
-and `timing` (`embed_ms`, `search_ms`, `embeddings`: 1). `GET /api/assets/{uuid}/similar` returns look-alike
-`assets` and `frames` ranked by the asset's stored vector (`embeddings`: 0).
-`POST /api/sparks/refine/ideas` (`title`, `layers`) returns up to four `ideas` (short prompts).
-`POST /api/sparks/refine` (`prompt`, `target` layer index, `title`, `layers`) returns the target layer's
-`strokes`: `keep_indices` (the artist's strokes kept verbatim, in order) followed by the AI's additions.
-Subject boxes that poke past the canvas edge are clipped, not rejected.
-`POST /api/sparks/direct` (`seconds`, `backdrop`, `subjects`: `{id, name, box}`, `layers`) returns up to three
-`ideas` (`title`, `logline`, `prompt`, `movers`). `POST /api/sparks/motion` (`prompt`, `seconds` 0.5-10,
-`subjects`, `layers`) returns `tracks` of labelled keyframes; nothing is applied.
-`POST /api/shots/{uuid}/share` renders a GIF snapshot and returns `url`, `gif_url`, `token`; `DELETE` stops
-sharing. `GET /s/{token}` (public) is the shared page; `/s/{token}/clip.gif` and `/poster.png` its media.
-`POST /api/sparks/sketch` takes `prompt` (3-200 chars), optional `title`, and the current
-`layers` (may be empty) and returns up to 40 blue-pencil `strokes` for a new layer.
-`POST /api/sparks/strokes` and `POST /api/sparks/guide` take a normalized
-`region` (`x`, `y`, `w`, `h`, inside the canvas), optional `prompt` and `title`,
-and the current `layers`; they return suggestions only. Gemini rate limits
-return 429; empty model answers return 502 with a retry hint. Provider work runs in worker threads, not on the async
-event loop.
-
-Production API. Any layer may carry `asset: {asset_id, version}` (a placement).
-`POST /api/assets` (`name`, `type`: character/prop/environment/fx/other, `description`,
-`layers`, `tags`; placed assets inside assets are rejected) creates version 1;
-`PUT /api/assets/{uuid}` saves the next version. `GET /api/assets[?q=&type=]` lists or
-searches assets with usage counts; `GET /api/assets/{uuid}` returns editable source;
-`/image` returns a PNG; `DELETE` works only for assets no shot uses.
-`GET /api/assets/{uuid}/where-used[?status=&project=&sequence=]` returns `linked`
-and `similar` shots with the element's normalized `box`, plus `similar_assets` (other
-assets scoring at least `SIMILAR_ASSET_MIN_SCORE`, family excluded) and `family` (`parent`,
-`variants`, `siblings`); `status=open` means not
-approved. `POST /api/assets/similar` (`layers`) returns existing assets that look like an
-unsaved drawing (the duplicate check). `POST /api/shots` (`code`, `project`, `sequence`: 1-40 letters, digits,
-`_ . -`; `status`: todo/in_progress/review/approved; `assignee`, `description`,
-`layers`, `tags`) creates a shot and its elements; `PUT /api/shots/{uuid}` replaces it;
-`PATCH /api/shots/{uuid}` changes `status` and/or `assignee` without re-embedding;
-`POST /api/shots/{uuid}/sync/{asset_uuid}` swaps the latest asset version into every
-older placement (fitted to the same spot; old art kept as a hidden backup layer when
-there's room); `POST /api/shots/{uuid}/link` (`asset_id`, `layer_index`) confirms a
-look-alike as a linked use;
-`GET /api/shots[?q=&status=&project=&sequence=]` lists or searches; `GET`, `/image`,
-and `DELETE /api/shots/{uuid}` work as for assets. Placements must reference an
-existing asset and version (422 otherwise).
+The smoke test signs in through m-stash, round-trips layers, builds a throwaway set of assets, and checks perspective
+search by words, sketch, picture, and asset (0 embeddings), the duplicate check, variations and lineage, version
+history, Refine, Spark (plain and pattern-seeded), Reference, Moment, the sparks shelf, Patterns (0 embeddings), and
+every export format; then it deletes what it made. CI runs the
+offline checks, `pyflakes`, and a build of the Docker image. Refresh the screenshots with
+`python docs/capture_screenshots.py --with-ai` and the link-preview card with `python docs/make_social_card.py`.
 
 ---
 
-**Level 1: The Vector Fundamentals (SVG + CSS)**
-This is the easiest entry point. SVG (Scalable Vector Graphics) uses math and coordinates to draw shapes, and CSS keyframes tell the browser how to change those shapes over time. Your son can learn how code translates directly into visual geometry.
+## How it works
 
-* **The Mechanics:** You define an object (like a circle or a path) in HTML, and use the `@keyframes` rule in CSS to dictate its state at different percentages of time (e.g., 0% to 100%).
-* **The Project:** Open a basic text editor, paste a simple SVG (like a windmill or a ball), and apply a CSS animation to make it spin or bounce infinitely.
-* **Try it:** Create an `index.html` file, add `<svg><circle cx="50" cy="50" r="40" fill="red" id="ball"/></svg>`, and write a few lines of CSS using `transform: translateY()` to make it bounce. It teaches the coordinate system and timing functions (like `ease-in-out`).
+```
+studio (one HTML page, vanilla JS)
+  │  strokes: points + pressure + order + provenance, in layers
+  ▼
+FastAPI ── Gemini ............ describe & tag, Spark ideas, References, Moments, Refine plans, variations (previews)
+  │
+  ├─ Pillow ................. renders strokes exactly like the browser (previews, embeddings, PSD/ORA/PNG export)
+  ├─ ingest.py .............. PSD and OpenRaster in, layer for layer, pixels untouched
+  ├─ export.py .............. SVG (vector layers), PSD (written directly), ORA, PNG, ZIP
+  ├─ patterns.py ............ twins, rhymes, drift, themes & gaps, loners: numpy over stored vectors
+  └─ Cinematlas ── Voyage AI . one joint vector + one vector per part (late=True), per asset
+           └──── MongoDB Atlas  assets (4 vector paths, one index, owner/type/tags/hand_share/colors filters),
+                                asset_versions, sparks (the AI help kept with each asset; unkept ones expire),
+                                rasters (imported layer pixels, once per owner by content hash)
+```
 
-**Level 2: The Digital Flipbook (JavaScript + HTML5 Canvas)**
-To build custom logic, like grabbing a photo and animating it, you move from CSS to JavaScript. The HTML `<canvas>` element is a blank slate where JS can draw and erase pixels frame-by-frame.
+- **Four vectors, one space.** [`backend/assets.py`](backend/assets.py) declares the embedding as
+  `Image("image") + Text(name, type, description) + Text("tags")` with Cinematlas `late=True`: the joint vector
+  (`embedding`, the *whole* view) plus one vector per part (`embedding_part0..2`: *look*, *meaning*, *tags*). They're
+  all in Voyage's single multimodal space, so a query vector of any kind can be searched against any view, and an
+  asset's own stored vectors can be reused as queries. One Atlas vector index covers all four paths and the filters.
+- **One embedding, four searches, one blend.** `POST /api/assets/search` embeds the query once (a sketch is cropped
+  to its ink, a picture flattened on white, words as-is, interleaved in that order), runs `$vectorSearch` on each
+  path with the same filters, keeps each view's hits close to that view's best (scores aren't comparable across
+  views), and fuses the rankings with reciprocal rank fusion (`1 / (60 + rank)`).
+- **Pixels in, untouched.** [`backend/ingest.py`](backend/ingest.py) reads PSD (psd-tools) and OpenRaster, trims
+  each layer to its pixels, and fits the document onto the shared 1000×650 canvas. Each layer's PNG is stored once per
+  owner under its SHA-256 (`rasters`), so versions and assets share unchanged layers and a re-import is detected by
+  content. A layer is strokes, pixels, or both: renderers paint the pixels first and the strokes (and erasers) on top,
+  in the browser and on the server alike, and pixels resolve through an owner-bound source set per request, so no
+  render can reach another library.
+- **Patterns are free.** [`backend/patterns.py`](backend/patterns.py) loads the owner's stored vectors (up to 300
+  assets), computes cosine similarity per view, and turns each into z-scores (raw scales differ between views), so
+  *unusually close in look but not in meaning* is a comparable signal. Themes are spherical k-means on the meaning
+  vectors; each theme's missing types become a Spark seed.
+- **Moments keep the artist's pixels.** The canvas is sent framed 3:2, the result is cropped back, and the drawing's
+  silhouette (ink, grown a little, enclosed paper filled) is whited out of the backdrop; the artist's own rendering is
+  composited back on top. The backdrop alone is what the browser traces into a layer.
+- **Refine is a plan.** [`backend/ai.py`](backend/ai.py) `REFINE_OPS` and `studio.js` `applyEdits` share a small edit
+  vocabulary; the model picks operations and stroke numbers, the browser does the geometry.
+- **Private by construction.** Every `/api` call is bound to an m-stash member before any endpoint runs; every read,
+  write, and vector search carries `owner` (a filter field on every index); the session token lives only in an
+  `HttpOnly`, `SameSite=Strict` cookie. Hourly budgets cap billable calls per member (`INKLING_AI_PER_HOUR`,
+  `INKLING_EMBEDS_PER_HOUR`); exports, browsing, and look-alikes from stored vectors are free.
 
-* **The Mechanics:** JavaScript uses a built-in function called `requestAnimationFrame()`. This acts as the "heartbeat" of the animation, telling the browser to redraw the screen 60 times per second to create the illusion of smooth movement.
-* **The Project:** Use the browser's `navigator.mediaDevices.getUserMedia()` API to turn on his webcam. You can project the video stream onto a hidden `<video>` tag, use a button to "snap" a picture, and draw that specific frame onto the `<canvas>`.
-* **The Animation:** Once his face is on the canvas, use variables for `X` and `Y` coordinates. In your `requestAnimationFrame` loop, add `+1` to the `X` variable every frame to make his face slide across the screen, clearing the old frame with `clearRect()` just like flipping a page.
+### API (the parts you'd script against)
 
-**Level 3: Real-Time Motion Capture (JavaScript + AI Mocap)**
-Your son can absolutely do motion capture directly in the browser using the webcam, no expensive suits required. This bridges traditional animation logic with modern machine learning.
+| Endpoint | Does |
+| --- | --- |
+| `POST /api/assets` · `PUT /api/assets/{id}` | Save an asset (`name`, `type` character/prop/environment/fx/other, `description`, `tags`, `layers`, optional `origin`, `history`, `sparks`); each save is a new version. Blank description/tags are written by Gemini. |
+| `GET /api/assets[?q=&type=&hand_min=&color=]` | Latest first, or search by words (the *whole* view), filtered by art math |
+| `POST /api/assets/search` | Perspectives: any mix of `text`, `layers` (a sketch), `image` (a PNG/JPEG/WebP data URL), or `asset_id` alone; filters `type`, `hand_min`, `color`; `limit` ≤ 24. Returns `blend` (with `ranks`, `scores`, `rrf`), `views` (`whole`, `look`, `meaning`, `tags`), `query`, and `timing` (`embeddings`, `searches`, ms) |
+| `GET /api/assets/{id}/similar` | The same, with the asset's own four vectors as the query (`embeddings: 0`) |
+| `GET /api/assets/{id}` | Editable layers, metadata, `history`, `stats`, `family` (parent, variants, siblings), and `sparks` (its shelf) |
+| `GET /api/assets/{id}/export.{svg,psd,ora,png,zip}[?scale=0.25-4&trim=&version=]` | Download an asset (any version) |
+| `POST /api/export/{fmt}` | Export the canvas as it is (`name`, `layers`), unsaved |
+| `GET /api/assets/{id}/versions` · `/versions/{n}/image` · `/image` | Version history with art math, and PNGs |
+| `POST /api/assets/similar` | The duplicate check for an unsaved drawing (`layers`) |
+| `POST /api/import` | Bring in a file (raw body, name in `X-Filename`): PSD, ORA, PNG, JPEG, WebP → `{status: new \| version \| unchanged, asset, imported}`. The same file name again makes the next version |
+| `GET /api/rasters/{sha256}` | An imported layer's pixels (content-addressed PNG, private, cacheable forever) |
+| `POST /api/sparks/idea` | AI Spark: `{title?, layers?, seed?, avoid[]}` → `{prompt, rule, why, spark_id}` |
+| `POST /api/sparks/reference` · `/moment` | AI Reference `{prompt, target, layers}` → `{image, ink, spark_id}`; AI Moment `{prompt, layers}` → `{image, backdrop, spark_id}` |
+| `POST /api/sparks/sketch` · `/refine` | A blue-pencil start; a Refine plan of edits (previews) |
+| `GET /api/sparks/{id}/image` · `DELETE /api/sparks/{id}` | A kept spark's picture; take it off the shelf. Kept sparks are linked on save via the asset's `sparks: [ids]` |
+| `GET /api/patterns` | Twins, rhymes, drift, themes (with `missing` types and a Spark `seed`), loners; `timing.embeddings` is always 0 |
+| `POST /api/assets/{id}/variations/plan` · `/variations` | Plan, then draw, variations of an asset |
 
-* **The Mechanics:** Pre-trained AI models can scan a video feed, identify a human skeleton, and output the exact `X` and `Y` coordinates of specific body parts (eyes, nose, wrists, knees) in real-time.
-* **The Project:** Use **p5.js** (a beginner-friendly JavaScript library for visual coding) combined with **ml5.js** (a machine learning library built for kids and artists). ml5.js has a built-in "PoseNet" or "BodyPose" model.
-* **The Animation:** In just about 20 lines of code, the webcam turns on, the AI detects his skeleton, and he can map a digital graphic (like an SVG of a robot head or fireballs) to follow the exact coordinates of his hands and face as he dances around the room.
+Strokes are `{color, width 1-40, points: [{x, y, pressure}] (0-1), erase?, fill?, ai?, kit?, seq?, ms?}` in layers
+`{name, visible, opacity, strokes}` (≤ 12 layers, 1,000 strokes, 20,000 points, 2 MiB per request).
 
-All of this can be written and tested for free inside browser-based code editors.
+---
+
+> Brand note: "Inkling" has been used by other products (e.g. a discontinued Wacom pen). Do a trademark search before
+> any public launch.

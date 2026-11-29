@@ -7,7 +7,7 @@ import pytest
 
 from backend.auth import SESSION_COOKIE, AuthError, AuthUnavailable, MStash, Throttle, User, username_for
 from backend.library import LibraryError, Scoped
-from backend.production import Production
+from backend.assets import Assets
 
 
 def jwt(**claims) -> str:
@@ -121,9 +121,9 @@ def test_unreachable_account_service_is_a_503_not_a_sign_out():
 def test_api_requires_a_session_and_binds_every_call_to_its_owner(signed):
     assert signed.get("/api/assets").status_code == 401
     assert signed.get("/api/assets", headers={"Authorization": "Bearer nope"}).status_code == 401
-    signed.production.list_assets.return_value = []
+    signed.assets.list_assets.return_value = []
     assert signed.get("/api/assets", headers={"Authorization": f"Bearer {GOOD}"}).status_code == 200
-    signed.production.scoped.assert_called_with("u1")
+    signed.assets.scoped.assert_called_with("u1")
     assert signed.get("/api/ready").status_code == 200 and signed.get("/health").status_code == 200
 
 
@@ -134,7 +134,7 @@ def test_service_key_is_refused_from_outside_the_container(signed, monkeypatch):
 
 
 def test_session_cookie_is_httponly_strict_and_signs_later_calls_in(signed):
-    signed.production.counts.return_value = {"assets": 0, "scenes": 0, "ideas": 0}
+    signed.assets.counts.return_value = {"assets": 0}
     response = signed.post("/api/session", json={"token": GOOD})
     assert response.status_code == 200 and response.json()["user"]["email"] == "ada@example.com"
     cookie = response.headers["set-cookie"].lower()
@@ -146,7 +146,7 @@ def test_session_cookie_is_httponly_strict_and_signs_later_calls_in(signed):
 
 
 def test_signup_and_login_keep_the_token_out_of_page_scripts(signed):
-    signed.production.counts.return_value = {"assets": 0, "scenes": 0, "ideas": 0}
+    signed.assets.counts.return_value = {"assets": 0}
     assert signed.post("/api/auth/signup", json={"email": "ada@example.com", "password": "too short"}).status_code == 422
     response = signed.post("/api/auth/signup", json={"email": "Ada@Example.com", "password": "a long drawing phrase"})
     assert response.status_code == 200 and response.json()["created"] is True
@@ -158,10 +158,10 @@ def test_signup_and_login_keep_the_token_out_of_page_scripts(signed):
 
 
 def test_demo_copy_refuses_to_mix_into_existing_work(signed):
-    signed.production.counts.return_value = {"assets": 2, "scenes": 0, "ideas": 0}
+    signed.assets.counts.return_value = {"assets": 2}
     response = signed.post("/api/library/demo", headers={"Authorization": f"Bearer {GOOD}"})
     assert response.status_code == 409
-    signed.production.copy_library.assert_not_called()
+    signed.assets.copy_library.assert_not_called()
 
 
 class Store:
@@ -176,35 +176,32 @@ class Store:
 
 
 def test_copying_a_library_remaps_every_id_so_the_copy_is_independent():
-    asset, shot = "a" * 8, "s" * 8
+    asset, variant, spark = "a" * 8, "v" * 8, "s" * 8
     stores = {
-        "drawings": Store("drawings", []),
-        "assets": Store("assets", [{"id": asset, "_key": asset, "owner": "demo", "origin": None, "embedding": [0.1, 0.2]}]),
+        "sparks": Store("sparks", [{"id": spark, "owner": "demo", "kind": "moment", "asset_id": asset,
+                                    "created_at": "2026-01-01T00:00:00+00:00"}]),
+        "assets": Store("assets", [{"id": asset, "_key": asset, "owner": "demo", "origin": None, "embedding": [0.1, 0.2],
+                                    "embedding_part0": [0.3, 0.4]},
+                                   {"id": variant, "_key": variant, "owner": "demo", "origin": {"asset_id": asset, "version": 1}}]),
         "asset_versions": Store("asset_versions", [{"asset_id": asset, "owner": "demo", "version": 1}]),
-        "shots": Store("shots", [{"id": shot, "_key": shot, "owner": "demo", "asset_ids": [asset],
-                                  "layers": [{"asset": {"asset_id": asset, "version": 1}}], "created_at": "2026-01-01T00:00:00+00:00"}]),
-        "shot_elements": Store("shot_elements", [{"id": f"{shot}:0", "owner": "demo", "shot_id": shot, "asset_id": asset}]),
-        "shot_frames": Store("shot_frames", [{"id": f"{shot}:f2", "owner": "demo", "shot_id": shot, "asset_ids": [asset]}]),
     }
-    production = Production.__new__(Production)
-    production.owner = "u1"
-    production.library = Mock()
-    production.library.drawings.mongo = stores["drawings"]
-    production.assets, production.shots = Mock(mongo=stores["assets"]), Mock(mongo=stores["shots"])
-    production.elements, production.frames = Mock(mongo=stores["shot_elements"]), Mock(mongo=stores["shot_frames"])
-    production.versions = stores["asset_versions"]
+    assets = Assets.__new__(Assets)
+    assets.owner = "u1"
+    assets.assets = Mock(mongo=stores["assets"])
+    assets.versions, assets.sparks, assets.rasters = stores["asset_versions"], stores["sparks"], Store("rasters", [])
 
-    copied = production.copy_library("demo")
-    assert copied == {"drawings": 0, "assets": 1, "asset_versions": 1, "shots": 1, "shot_elements": 1, "shot_frames": 1}
-    new_asset = stores["assets"].find({"owner": "u1"})[0]
-    new_shot = stores["shots"].find({"owner": "u1"})[0]
-    assert new_asset["id"] != asset and new_asset["_key"] == new_asset["id"] and new_asset["embedding"] == [0.1, 0.2]
-    assert new_shot["asset_ids"] == [new_asset["id"]] and new_shot["layers"][0]["asset"]["asset_id"] == new_asset["id"]
-    assert new_shot["created_at"] == "2026-01-01T00:00:00+00:00"  # colons in values that aren't ids survive
-    assert stores["shot_elements"].find({"owner": "u1"})[0]["id"] == f"{new_shot['id']}:0"
-    assert stores["shot_frames"].find({"owner": "u1"})[0]["id"] == f"{new_shot['id']}:f2"
+    copied = assets.copy_library("demo")
+    assert copied == {"assets": 2, "asset_versions": 1, "sparks": 1, "rasters": 0}
+    mine = {doc["_key"]: doc for doc in stores["assets"].find({"owner": "u1"})}
+    new_asset = next(doc for doc in mine.values() if doc["origin"] is None)
+    new_variant = next(doc for doc in mine.values() if doc["origin"])
+    assert new_asset["id"] != asset and new_asset["_key"] == new_asset["id"]
+    assert new_asset["embedding"] == [0.1, 0.2] and new_asset["embedding_part0"] == [0.3, 0.4]  # every view, no re-embedding
+    assert new_variant["origin"]["asset_id"] == new_asset["id"]
+    (shelf,) = stores["sparks"].find({"owner": "u1"})
+    assert shelf["id"] != spark and shelf["asset_id"] == new_asset["id"]  # the copy's sparks sit on the copy's asset
     assert stores["asset_versions"].find({"owner": "u1"})[0]["asset_id"] == new_asset["id"]
-    assert len(stores["assets"].find({"owner": "demo"})) == 1  # the source is untouched
+    assert len(stores["assets"].find({"owner": "demo"})) == 2  # the source is untouched
 
 
 def test_the_starter_pack_copies_assets_once_with_vectors_and_lineage():
@@ -214,24 +211,24 @@ def test_the_starter_pack_copies_assets_once_with_vectors_and_lineage():
         {"id": rocket, "_key": rocket, "owner": "demo", "name": "Red Rocket"},
         {"id": twin, "_key": twin, "owner": "demo", "name": "Rocket Ship", "origin": {"asset_id": rocket, "version": 1}}])
     versions = Store("asset_versions", [{"asset_id": fox, "owner": "demo", "version": 1}])
-    production = Production.__new__(Production)
-    production.owner = "u1"
-    production.assets, production.versions = Mock(mongo=assets), versions
+    library = Assets.__new__(Assets)
+    library.owner = "u1"
+    library.assets, library.versions = Mock(mongo=assets), versions
 
-    assert production.add_starter("demo") == {"assets": 3, "asset_versions": 1}
+    assert library.add_starter("demo") == {"assets": 3, "asset_versions": 1}
     mine = {doc["name"]: doc for doc in assets.find({"owner": "u1"})}
     assert mine["Little Fox"]["embedding"] == [0.1, 0.2] and mine["Little Fox"]["id"] != fox
     assert mine["Little Fox"]["starter"] == fox and mine["Little Fox"]["_key"] == mine["Little Fox"]["id"]
     assert mine["Rocket Ship"]["origin"]["asset_id"] == mine["Red Rocket"]["id"]
     assert versions.find({"owner": "u1"})[0]["asset_id"] == mine["Little Fox"]["id"]
-    assert production.add_starter("demo") == {"assets": 0, "asset_versions": 0}  # never twice
+    assert library.add_starter("demo") == {"assets": 0, "asset_versions": 0}  # never twice
     assert len(assets.find({"owner": "demo"})) == 3  # the source is untouched
 
 
 def test_behind_a_tls_proxy_the_session_cookie_is_secure(signed, monkeypatch):
     import backend.main as main
 
-    signed.production.counts.return_value = {"assets": 0, "scenes": 0, "ideas": 0}
+    signed.assets.counts.return_value = {"assets": 0}
     monkeypatch.setattr(main, "TRUST_PROXY", True)
     response = signed.post("/api/session", json={"token": GOOD}, headers={"X-Forwarded-Proto": "https"})
     assert "secure" in response.headers["set-cookie"].lower()
@@ -253,7 +250,7 @@ def test_sign_ins_are_also_limited_per_account(signed, monkeypatch):
 
 def test_the_root_url_is_the_studio(signed):
     assert "inkling" in signed.get("/").text.lower()
-    assert signed.get("/playground").status_code == 200
+    assert signed.get("/playground").status_code == 404  # the old animation playground is gone
 
 
 def test_only_billable_calls_are_metered():
@@ -266,12 +263,16 @@ def test_only_billable_calls_are_metered():
         return budget and budget.name
 
     uid = "11111111-2222-4333-8444-555555555555"
-    assert kind("POST", "/api/sparks/sketch") == AI_BUDGET.name
+    for spark in ("idea", "sketch", "reference", "moment", "refine"):
+        assert kind("POST", f"/api/sparks/{spark}") == AI_BUDGET.name, spark
+    assert kind("GET", "/api/patterns") is None  # stored vectors only: free
+    assert kind("POST", "/api/import") == EMBED_BUDGET.name  # an import is embedded four ways
     assert kind("POST", f"/api/assets/{uid}/variations/plan") == AI_BUDGET.name
-    assert kind("POST", "/api/assets") == kind("PUT", f"/api/shots/{uid}") == EMBED_BUDGET.name
-    assert kind("GET", "/api/frames", "q=rocket") == kind("GET", f"/api/assets/{uid}/where-used") == EMBED_BUDGET.name
-    # browsing, images, metadata-only edits, and the demo copy (no re-embedding) are free
-    assert kind("GET", "/api/frames") is kind("GET", f"/api/assets/{uid}/image") is kind("PATCH", f"/api/shots/{uid}") is None
+    assert kind("POST", "/api/assets") == kind("PUT", f"/api/assets/{uid}") == EMBED_BUDGET.name
+    assert kind("GET", "/api/assets", "q=rocket") == kind("POST", "/api/assets/search") == EMBED_BUDGET.name
+    # browsing, images, exports, look-alikes from stored vectors, and the demo copy (no re-embedding) are free
+    assert kind("GET", "/api/assets") is kind("GET", f"/api/assets/{uid}/image") is kind("GET", f"/api/assets/{uid}/similar") is None
+    assert kind("GET", f"/api/assets/{uid}/export.psd") is kind("POST", "/api/export/svg") is None
     assert kind("POST", "/api/library/demo") is None
 
 
@@ -283,11 +284,11 @@ def test_a_member_who_spends_the_hour_gets_a_friendly_429_and_failures_are_free(
     monkeypatch.setattr(main, "METERED", [(main.AI_BUDGET, *rule[1:]) if rule[0].name == "ai" else rule for rule in main.METERED])
     auth = {"Authorization": f"Bearer {GOOD}"}
     body = {"title": "Robot", "layers": [{"strokes": [{"color": "#000000", "width": 4, "points": [{"x": 0.1, "y": 0.1}]}]}]}
-    assert signed.post("/api/tags/suggest", json={"layers": []}, headers=auth).status_code == 422  # failed: not charged
-    assert [signed.post("/api/tags/suggest", json=body, headers=auth).status_code for _ in range(3)] == [200, 200, 429]
-    blocked = signed.post("/api/tags/suggest", json=body, headers=auth)
+    assert signed.post("/api/describe", json={"layers": []}, headers=auth).status_code == 422  # failed: not charged
+    assert [signed.post("/api/describe", json=body, headers=auth).status_code for _ in range(3)] == [200, 200, 429]
+    blocked = signed.post("/api/describe", json=body, headers=auth)
     assert "2 AI drafts" in blocked.json()["detail"] and int(blocked.headers["Retry-After"]) > 3000
-    signed.production.counts.return_value = {"assets": 0, "scenes": 0, "ideas": 0}
+    signed.assets.counts.return_value = {"assets": 0}
     assert signed.get("/api/session", headers=auth).json()["budget"]["ai"] == {"used": 2, "limit": 2, "left": 0}
 
 
@@ -303,11 +304,11 @@ def test_link_previews_use_absolute_urls_and_escape_the_host(signed, monkeypatch
     assert image.status_code == 200 and image.headers["content-type"] == "image/png"
 
 
-def test_crawlers_get_a_sitemap_and_stay_out_of_the_api_and_shares(client, monkeypatch):
+def test_crawlers_get_a_sitemap_and_stay_out_of_the_api(client, monkeypatch):
     monkeypatch.setenv("PUBLIC_URL", "https://inkling.example")
     client, _ = client  # signed out, like a crawler
     robots = client.get("/robots.txt")
-    assert robots.status_code == 200 and "Disallow: /api/" in robots.text and "Disallow: /s/" in robots.text
+    assert robots.status_code == 200 and "Disallow: /api/" in robots.text
     assert "Sitemap: https://inkling.example/sitemap.xml" in robots.text
     sitemap = client.get("/sitemap.xml")
     assert sitemap.status_code == 200 and "<loc>https://inkling.example/</loc>" in sitemap.text
@@ -331,14 +332,6 @@ def test_ready_explains_a_fresh_boot_instead_of_a_dead_end(client):
     assert test_client.get("/api/ready").json()["status"] == "ready"
 
 
-def test_ai_motion_counts_against_the_ai_budget():
-    from starlette.requests import Request as Req
-
-    from backend.main import AI_BUDGET, budget_for
-    scope = {"type": "http", "method": "POST", "path": "/api/sparks/motion", "query_string": b"", "headers": []}
-    assert budget_for(Req(scope)) is AI_BUDGET
-
-
 def test_the_installable_app_ships_a_manifest_icons_and_a_root_scoped_worker(client):
     client, _ = client  # signed out: the shell must load with no session (and no signal)
     manifest = client.get("/manifest.webmanifest")
@@ -353,47 +346,27 @@ def test_the_installable_app_ships_a_manifest_icons_and_a_root_scoped_worker(cli
     assert client.get("/icons/studio.js").status_code == 404  # only the named icons
 
 
-def test_lab_sketches_run_sandboxed_with_no_network_and_count_as_ai(client):
-    from starlette.requests import Request as Req
-
-    from backend.main import AI_BUDGET, budget_for
-    scope = {"type": "http", "method": "POST", "path": "/api/sparks/code", "query_string": b"", "headers": []}
-    assert budget_for(Req(scope)) is AI_BUDGET
-    client, _ = client  # the runner loads signed out too: it works offline, and holds no session
-    runner = client.get("/lab/inkling-lab.js")
-    policy = runner.headers["content-security-policy"]
-    assert runner.status_code == 200 and "connect-src 'none'" in policy and "default-src 'none'" in policy
-    assert client.get("/lab/p5.LICENSE.txt").status_code == 200  # LGPL: the license ships with the library
-    assert client.get("/lab/studio.js").status_code == 404  # only the Lab's own files
-
-
-def test_ai_video_is_gone_and_its_data_is_dropped_once(client):
+def test_animation_is_gone_and_its_data_is_dropped_once(client):
     from unittest.mock import MagicMock
 
-    from backend.setup import drop_ai_video
+    from backend.setup import drop_retired
     http, _ = client
-    assert http.post("/api/clips", json={"prompt": "dance"}).status_code in (404, 405)
+    for path in ("/api/animate", "/api/shots", "/api/sparks/motion", "/api/sparks/rig", "/api/sparks/code", "/api/search/code",
+                 "/api/drawings", "/api/sparks/strokes", "/api/sparks/guide", "/api/sparks/picture", "/api/sparks/refine/ideas",
+                 "/api/tags/suggest", "/api/search/sketch"):
+        assert http.post(path, json={}).status_code in (404, 405), path
+    assert http.get("/lab/inkling-lab.js").status_code == 404 and http.get("/s/abcdefghijkl").status_code == 404
     database = MagicMock()
-    database.list_collection_names.return_value = ["assets", "clips", "clip_media.files", "clip_media.chunks"]
-    database["clips"].list_search_indexes.return_value = [{"name": "clips_vector"}]
-    drop_ai_video(database)
-    database["clips"].drop_search_index.assert_called_once_with("clips_vector")
+    database.list_collection_names.return_value = ["assets", "asset_versions", "drawings", "shots", "shot_frames", "shares", "clip_media.files"]
+    database["shots"].list_search_indexes.return_value = [{"name": "shots_joint"}]
+    drop_retired(database)
     dropped = [call.args[0] for call in database.drop_collection.call_args_list]
-    assert dropped == ["clips", "clip_media.files", "clip_media.chunks"]
+    assert dropped == ["shots", "shot_frames", "shares", "clip_media.files"]  # ideas wait until they're adopted
     database.reset_mock()
-    database.list_collection_names.return_value = ["assets", "users_are_elsewhere"]
-    drop_ai_video(database)
-    database.drop_collection.assert_not_called()  # nothing to do: a second boot is a no-op
-
-
-def test_code_search_is_validated_and_metered_as_a_search(client):
-    from starlette.requests import Request as Req
-
-    from backend.main import EMBED_BUDGET, budget_for
-    scope = {"type": "http", "method": "POST", "path": "/api/search/code", "query_string": b"", "headers": []}
-    assert budget_for(Req(scope)) is EMBED_BUDGET
-    http, _ = client
-    found = {"items": [{"id": "b"}], "engine": {"by": "atlas-autoembed", "model": "voyage-code-4", "ms": 40}}
-    http.production.search_code.return_value = found
-    assert http.post("/api/search/code", json={"code": "function draw() {}"}).json() == found
-    assert http.post("/api/search/code", json={"code": "short"}).status_code == 422
+    database.list_collection_names.return_value = ["assets", "asset_versions", "drawings"]
+    drop_retired(database, ("drawings",))
+    assert [call.args[0] for call in database.drop_collection.call_args_list] == ["drawings"]
+    database.reset_mock()
+    database.list_collection_names.return_value = ["assets", "asset_versions", "sparks"]
+    drop_retired(database, ())
+    database.drop_collection.assert_not_called()  # a later boot is a no-op

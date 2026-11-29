@@ -1,11 +1,15 @@
 import time
 
 from pymongo.errors import OperationFailure
-from pymongo.operations import SearchIndexModel
 
+from backend.assets import Assets
 from backend.auth import DEMO_OWNER
 from backend.library import Library
-from backend.production import CODE_INDEX, Production, code_index_definition
+
+# Inkling used to animate: scenes, their frames and elements, motion takes, and public share links. Those are gone
+# (asset generation and search come first), so is their data. Assets, their versions and sparks, and accounts are kept.
+RETIRED = ("shots", "shot_elements", "shot_frames", "shares", "animations", "clips", "clip_media.files", "clip_media.chunks")
+IDEAS = "drawings"  # ideas, a second kind of save: adopted as assets, then dropped
 
 
 def recreate_index(collection) -> None:
@@ -31,57 +35,52 @@ def ensure(collection) -> None:
     print(f"{collection.mongo.name}: collection and Voyage vector index are ready.", flush=True)
 
 
-def ensure_code_index(shots) -> None:
-    """Atlas Automated Embedding on scene code: Atlas embeds sketch.code with a Voyage code model, on every save.
-
-    Clusters without autoEmbed keep working: code search falls back to the scenes' multimodal vectors.
-    """
-    wanted = code_index_definition()
-    shape = lambda fields: sorted((f.get("type"), f.get("path"), f.get("model")) for f in fields)  # noqa: E731
-    current = next(iter(shots.list_search_indexes(CODE_INDEX)), None)
-    if current and shape((current.get("latestDefinition") or {}).get("fields", [])) == shape(wanted["fields"]):
-        print(f"{shots.name}: Atlas Automated Embedding on scene code is set up ({wanted['fields'][0]['model']}).", flush=True)
-        return
-    try:
-        if current:
-            shots.drop_search_index(CODE_INDEX)
-            deadline = time.monotonic() + 300
-            while list(shots.list_search_indexes(CODE_INDEX)) and time.monotonic() < deadline:
-                time.sleep(2)
-        shots.create_search_index(SearchIndexModel(name=CODE_INDEX, type="vectorSearch", definition=wanted))
-        print(f"{shots.name}: Atlas Automated Embedding on scene code ({wanted['fields'][0]['model']}); "
-              "Atlas embeds every saved sketch.", flush=True)
-    except OperationFailure as exc:
-        print(f"{shots.name}: Atlas Automated Embedding isn't available on this cluster ({exc.details.get('errmsg', exc) if exc.details else exc}); "
-              "code search uses the scenes' Voyage multimodal vectors instead.", flush=True)
-
-
-def drop_ai_video(database) -> None:
-    """AI video is gone: its scenes, vector index, and stored media go too. Accounts live in m-stash; untouched."""
+def drop_retired(database, extra: tuple[str, ...] = ()) -> None:
     names = set(database.list_collection_names())
-    if "clips" in names:
-        for index in database["clips"].list_search_indexes():
-            database["clips"].drop_search_index(index["name"])
-        database.drop_collection("clips")
-        print("AI video: dropped the clips collection and its vector index.", flush=True)
-    for bucket in ("clip_media.files", "clip_media.chunks"):
-        if bucket in names:
-            database.drop_collection(bucket)
+    for name in RETIRED + extra:
+        if name not in names:
+            continue
+        if not name.startswith("clip_media."):
+            for index in database[name].list_search_indexes():
+                database[name].drop_search_index(index["name"])
+        database.drop_collection(name)
+        print(f"Retired: dropped {name}.", flush=True)
+
+
+def adopt_ideas(assets, database) -> tuple[str, ...]:
+    """Every save is an asset now. Ideas become assets (embedded four ways); their collection goes only if all made it."""
+    if IDEAS not in database.list_collection_names():
+        return ()
+    adopted, failed = assets.adopt_ideas(database[IDEAS])
+    if adopted:
+        print(f"Ideas: {adopted} adopted as assets (type 'other').", flush=True)
+    if failed:
+        print(f"Ideas: {failed} couldn't be adopted; the {IDEAS} collection is kept.", flush=True)
+        return ()
+    return (IDEAS,)
 
 
 def main() -> None:
     library = Library()
     try:
-        drop_ai_video(library.drawings.mongo.database)
-        production = Production(library)
-        for collection in [library.drawings, *production.collections]:
+        assets = Assets(library)
+        for collection in assets.collections:
             ensure(collection)
-        ensure_code_index(production.shots.mongo)
-        production.shares.create_index("token", unique=True)
-        production.shares.create_index([("owner", 1), ("shot_id", 1)])
-        # Work saved before accounts existed becomes the shared demo library members can copy;
-        # loose ideas from that era are kept, but out of everyone's way.
-        moved = production.claim_unowned(DEMO_OWNER, ideas_owner="legacy")
+        # Sparks nobody kept on a saved asset expire on their own.
+        assets.sparks.create_index("expires_at", expireAfterSeconds=0)
+        assets.sparks.create_index([("owner", 1), ("asset_id", 1), ("created_at", -1)])
+        assets.rasters.create_index([("owner", 1), ("id", 1)], unique=True)
+        assets.assets.mongo.create_index([("owner", 1), ("source.file", 1)])
+        drop_retired(library.database, adopt_ideas(assets, library.database))
+        # Assets saved before the four perspectives existed get their per-view vectors (billable, once each).
+        redone = assets.reembed_missing_views()
+        if redone:
+            print(f"assets: embedded {redone} asset(s) four ways (whole, look, meaning, tags).", flush=True)
+        shelved = assets.shelve_linked_sparks()
+        if shelved:
+            print(f"sparks: {shelved} asset shelf(s) moved onto their asset documents.", flush=True)
+        # Work saved before accounts existed becomes the shared demo library members can copy.
+        moved = assets.claim_unowned(DEMO_OWNER)
         if any(moved.values()):
             print(f"Accounts: assigned pre-account work an owner {moved}.", flush=True)
     finally:

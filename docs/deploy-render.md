@@ -4,7 +4,7 @@ One Docker web service on [Render](https://render.com), one hosted MongoDB Atlas
 About 15 minutes, most of it waiting for the first build.
 
 ```
-browser ──HTTPS──▶ Render (Docker: FastAPI + the studio) ──▶ MongoDB Atlas   (data + 6 vector indexes: drawings, assets, scenes, elements, frames, and scene code via Automated Embedding)
+browser ──HTTPS──▶ Render (Docker: FastAPI + the studio) ──▶ MongoDB Atlas   (data + 1 vector index: assets, four vector paths each)
                                                          ──▶ Voyage AI       (embeddings)
                                                          ──▶ Gemini          (drafts)
                                                          ──▶ m-stash         (accounts, server to server)
@@ -20,11 +20,9 @@ cookies). So a plain **Web Service** works as well as the Blueprint: it only nee
 
 ## 1. MongoDB Atlas (5 minutes)
 
-1. **Create a cluster** at [cloud.mongodb.com](https://cloud.mongodb.com). Inkling creates **6 vector
-   indexes**: five Voyage multimodal ones (ideas, assets, scenes, layers, frames) and one
-   [Automated Embedding](https://www.mongodb.com/docs/vector-search/crud-embeddings/automated-embedding/) index
-   on scene code (`voyage-code-4`; Atlas embeds the code itself). The free M0 tier allows only 3 search indexes,
-   so use **Flex** or **M10+**. Without Automated Embedding, code search falls back to the multimodal vectors.
+1. **Create a cluster** at [cloud.mongodb.com](https://cloud.mongodb.com). Inkling creates **1 vector
+   index** for assets that holds all four of each asset's Voyage vectors (whole, look, meaning, tags) plus its
+   filters. That fits the free **M0** tier (3 search indexes); Flex or M10+ work too.
 2. **Database Access → Add user** with *Read and write to any database* (or scope it to your
    `MONGODB_DB`). Setup also creates the search indexes, which this role allows.
 3. **Network Access → Add IP.** Render's outbound addresses are listed in your service's
@@ -61,7 +59,7 @@ What the Blueprint sets for you:
 | `INKLING_SERVICE_KEY` | generated | Lets in-container scripts act as a library, over loopback only |
 | `MSTASH_APP_KEY`, `MSTASH_APP_ID`, `MSTASH_API` | Inkling's m-stash app | Accounts. Swap in your own app to own the user list |
 | `INKLING_AI_PER_HOUR`, `INKLING_EMBEDS_PER_HOUR` | `60`, `600` | Hourly per-member budgets for Gemini drafts and Voyage saves/searches (`0` = unlimited) |
-| `WHERE_USED_MIN_SCORE`, `SIMILAR_ASSET_MIN_SCORE` | `0.75` | Look-alike cutoffs (see [NEXT-STEPS.md](../NEXT-STEPS.md)) |
+| `SIMILAR_ASSET_MIN_SCORE` | `0.75` | How alike a new drawing must look to an existing asset before the save asks "same thing?" |
 
 Link previews (the card in [`og.png`](../og.png)) use Render's `RENDER_EXTERNAL_URL` automatically. On a
 custom domain, set `PUBLIC_URL=https://your.domain`.
@@ -73,12 +71,11 @@ custom domain, set `PUBLIC_URL=https://your.domain`.
 Watch **Logs**. You should see, in order:
 
 ```
-drawings: collection and Voyage vector index are ready.
-...
-shot_frames: collection and Voyage vector index are ready.
+assets: collection and Voyage vector index are ready.
 INFO:     Uvicorn running on http://0.0.0.0:10000
-Assets: Red Rocket, Pine Tree. Shots: SQ010_0010, ...
+Assets added: Red Rocket, Pine Tree, Rolling Hills, City Skyline, Little Cottage
 Asset 'Little Fox': 3 versions from doodle to finished. ...
+Assets for Patterns: Full Moon, Pepperoni Pizza, Flying Saucer (a moon and a pizza rhyme; ...).
 Demo library ready: open the studio, sign up, and tap 'Start with the demo library'.
 ```
 

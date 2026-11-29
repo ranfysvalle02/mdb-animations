@@ -45,11 +45,11 @@ def wait_for_api(deadline_s: float = 120) -> bool:
 def seed_demo() -> None:
     from backend.auth import DEMO_OWNER
     from backend.library import Library
-    from backend.production import Production
+    from backend.assets import Assets
 
     library = Library()
     try:
-        if Production(library).scoped(DEMO_OWNER).counts()["assets"]:
+        if Assets(library).scoped(DEMO_OWNER).counts()["assets"]:
             print("Demo library already seeded.", flush=True)
             return
     finally:
@@ -85,7 +85,7 @@ def main() -> None:
     # loading the app while setup loads Cinematlas) can hand one of them a half-initialized module.
     from backend.main import app
 
-    for module in ("backend.setup", "backend.seed_demo", "backend.library", "backend.production"):
+    for module in ("backend.setup", "backend.seed_demo", "backend.library", "backend.assets"):
         importlib.import_module(module)
 
     threading.Thread(target=background, name="inkling-boot", daemon=True).start()

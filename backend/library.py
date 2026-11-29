@@ -1,15 +1,13 @@
-import base64
 import copy
 import io
 import os
-from datetime import datetime, timezone
-from uuid import uuid4
+from contextvars import ContextVar
 
-from cinematlas.core import Atlas, Image, Text
+from cinematlas.core import Atlas
 from PIL import Image as PILImage, ImageDraw
 from pymongo import MongoClient
 
-from backend.models import Drawing, Layer
+from backend.models import Layer
 
 CANVAS_WIDTH = 1000
 CANVAS_HEIGHT = 650
@@ -19,32 +17,58 @@ class LibraryError(Exception):
     pass
 
 
-def render_sheet(layers: list[Layer]) -> PILImage.Image:
+# Imported pixel layers are stored once per owner, by content hash. Renderers ask for them through this owner-bound
+# source, which the API sets for each request, so a render can only ever see its own owner's pixels.
+RASTERS: ContextVar = ContextVar("rasters", default=None)
+
+
+def raster_pixels(raster_id: str) -> PILImage.Image | None:
+    fetch = RASTERS.get()
+    return fetch(raster_id) if fetch else None
+
+
+def render_layer(layer: Layer, scale: float = 1) -> PILImage.Image:
+    """One layer (its imported pixels, then its strokes) on a transparent sheet, ignoring its visibility and opacity
+    (exports keep those as layer properties). ``scale`` renders bigger for print and export; 1 matches the browser exactly."""
+    width, height = round(CANVAS_WIDTH * scale), round(CANVAS_HEIGHT * scale)
+    sheet = PILImage.new("RGBA", (width, height), (0, 0, 0, 0))
+    if layer.raster is not None:
+        picture = raster_pixels(layer.raster.id)
+        if picture is not None:
+            box = layer.raster
+            size = (max(1, round(box.w * width)), max(1, round(box.h * height)))
+            # Pixels first, on the empty sheet (a plain paste is exact there); strokes and erasers go on top.
+            sheet.paste(picture.convert("RGBA").resize(size, PILImage.LANCZOS), (round(box.x * width), round(box.y * height)))
+    pen = ImageDraw.Draw(sheet)
+    for stroke in layer.strokes:
+        # ImageDraw replaces pixels, so transparent ink erases within this layer only.
+        color = (0, 0, 0, 0) if stroke.erase else stroke.color
+        pixels = [(point.x * width, point.y * height) for point in stroke.points]
+        if stroke.fill and len(pixels) > 2:
+            pen.polygon(pixels, fill=stroke.fill)
+        previous = None
+        for point, (x, y) in zip(stroke.points, pixels):
+            size = max(1, round(stroke.width * (0.25 + point.pressure) * scale))
+            if previous is not None:
+                pen.line([previous, (x, y)], fill=color, width=size)
+            radius = size / 2
+            pen.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
+            previous = (x, y)
+    return sheet
+
+
+def with_opacity(sheet: PILImage.Image, opacity: float) -> PILImage.Image:
+    if opacity < 1:
+        sheet.putalpha(sheet.getchannel("A").point(lambda value: round(value * opacity)))
+    return sheet
+
+
+def render_sheet(layers: list[Layer], scale: float = 1) -> PILImage.Image:
     """Composite visible layers bottom-up onto a transparent sheet, matching the browser renderer."""
-    canvas = PILImage.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (0, 0, 0, 0))
+    canvas = PILImage.new("RGBA", (round(CANVAS_WIDTH * scale), round(CANVAS_HEIGHT * scale)), (0, 0, 0, 0))
     for layer in layers:
-        if not layer.visible or not layer.strokes:
-            continue
-        sheet = PILImage.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (0, 0, 0, 0))
-        pen = ImageDraw.Draw(sheet)
-        for stroke in layer.strokes:
-            # ImageDraw replaces pixels, so transparent ink erases within this layer only.
-            color = (0, 0, 0, 0) if stroke.erase else stroke.color
-            pixels = [(point.x * CANVAS_WIDTH, point.y * CANVAS_HEIGHT) for point in stroke.points]
-            if stroke.fill and len(pixels) > 2:
-                pen.polygon(pixels, fill=stroke.fill)
-            previous = None
-            for point, (x, y) in zip(stroke.points, pixels):
-                width = max(1, round(stroke.width * (0.25 + point.pressure)))
-                if previous is not None:
-                    pen.line([previous, (x, y)], fill=color, width=width)
-                radius = width / 2
-                pen.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color)
-                previous = (x, y)
-        if layer.opacity < 1:
-            opacity = layer.opacity
-            sheet.putalpha(sheet.getchannel("A").point(lambda value: round(value * opacity)))
-        canvas.alpha_composite(sheet)
+        if layer.visible and (layer.strokes or layer.raster):
+            canvas.alpha_composite(with_opacity(render_layer(layer, scale), layer.opacity))
     return canvas
 
 
@@ -61,8 +85,8 @@ def render_image(layers: list[Layer]) -> PILImage.Image:
 def ink_crop(layers: list[Layer], *, pad: float = 0.08, min_side: int = 24) -> tuple[PILImage.Image, dict] | None:
     """The visible ink of ``layers``, tightly cropped on white, plus its normalized bounding box.
 
-    Assets and shot elements are cropped the same way so a placed (or redrawn) asset compares
-    like with like, independent of where it sits on the canvas or how big it was drawn.
+    Assets and search sketches are cropped the same way so a redrawn asset compares like with like,
+    independent of where it sits on the canvas or how big it was drawn.
     """
     sheet = render_sheet(layers)
     bbox = sheet.getchannel("A").getbbox()
@@ -83,21 +107,6 @@ def png_bytes(image: PILImage.Image) -> bytes:
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
-
-
-def render_png(drawing: Drawing) -> bytes:
-    return png_bytes(render_image(drawing.layers))
-
-
-def summary(record: dict) -> dict:
-    return {
-        "id": record["id"],
-        "title": record["title"],
-        "description": record["description"],
-        "created_at": record["created_at"],
-        "tags": record.get("tags", []),
-        "image_url": f"/api/drawings/{record['id']}/image",
-    }
 
 
 class Scoped:
@@ -122,6 +131,8 @@ class Scoped:
 
 
 class Library(Scoped):
+    """The connection: one Mongo client and one Cinematlas Atlas (Voyage embeddings), shared by every store."""
+
     def __init__(self) -> None:
         uri = os.environ.get("MONGODB_URI")
         key = os.environ.get("VOYAGE_API_KEY")
@@ -134,15 +145,11 @@ class Library(Scoped):
             uri, appname="animation-studio", serverSelectionTimeoutMS=10000,
             connectTimeoutMS=10000, socketTimeoutMS=60000,
         )
+        self.database = self.client[database]
         self.atlas = Atlas(
             mongo_client=self.client, voyage_api_key=key,
             db=database,
             model="voyage-multimodal-3.5", rerank_model=None,
-        )
-        self.drawings = self.atlas.collection(
-            "drawings",
-            embed=Text("title") + Text("description") + Text("tags", label="Tags") + Image("image"),
-            key="id", filters=["owner", "tags"],
         )
 
     def close(self) -> None:
@@ -150,57 +157,4 @@ class Library(Scoped):
 
     def ready(self) -> bool:
         self.client.admin.command("ping")
-        return any(
-            index.get("queryable") is True
-            for index in self.drawings.mongo.list_search_indexes(self.drawings.index_name)
-        )
-
-    def save(self, drawing: Drawing, *, drawing_id: str | None = None,
-             created_at: str | None = None) -> dict:
-        image = render_png(drawing)
-        record = {
-            **drawing.model_dump(),
-            "id": drawing_id or str(uuid4()),
-            "owner": self.q()["owner"],
-            "created_at": created_at or datetime.now(timezone.utc).isoformat(),
-            "image": image,
-            # Cinematlas embeds bytes but intentionally excludes them from stored documents.
-            "png": base64.b64encode(image).decode("ascii"),
-        }
-        result = self.drawings.add([record], retries=1)
-        if result.added != 1 or result.failed or result.skipped:
-            raise LibraryError("Drawing embedding failed; no save was confirmed.")
-        return summary(record)
-
-    def recent(self, tag: str | None = None) -> list[dict]:
-        records = self.drawings.mongo.find(
-            self.q({"tags": tag} if tag else {}),
-            {"id": 1, "title": 1, "description": 1, "created_at": 1, "tags": 1},
-        ).sort("created_at", -1).limit(30)
-        return [summary(record) for record in records]
-
-    def tag_counts(self) -> list[dict]:
-        pipeline = [
-            {"$match": self.q()},
-            {"$unwind": "$tags"},
-            {"$group": {"_id": "$tags", "count": {"$sum": 1}}},
-            {"$sort": {"count": -1, "_id": 1}},
-            {"$limit": 40},
-        ]
-        return [{"tag": row["_id"], "count": row["count"]}
-                for row in self.drawings.mongo.aggregate(pipeline)]
-
-    def untagged(self) -> list[dict]:
-        return list(self.drawings.mongo.find(
-            self.q({"tags": {"$exists": False}}), {"_id": 0, "embedding": 0}
-        ))
-
-    def get(self, drawing_id: str) -> dict | None:
-        return self.drawings.mongo.find_one(
-            self.q({"id": drawing_id}), {"_id": 0, "embedding": 0}
-        )
-
-    def search(self, query, tag: str | None = None) -> list[dict]:
-        """Words or a picture (a PIL image): Voyage embeds both into the same space."""
-        search = self.drawings.search(query).rerank(False).limit(12).where(**self.q({"tags": tag} if tag else {}))
-        return [{**summary(hit), "score": float(hit.score)} for hit in search]
+        return True

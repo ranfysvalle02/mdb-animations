@@ -2,19 +2,22 @@
 
     pip install playwright && python -m playwright install chromium
     python docs/capture_screenshots.py                     # against http://127.0.0.1:8000
-    python docs/capture_screenshots.py --with-ai           # also the Ask AI and director shots (billable Gemini calls)
+    python docs/capture_screenshots.py --with-ai           # also Spark, Refine, Reference, Moment, and the sparks shelf (billable Gemini calls)
 
 It signs up a fresh m-stash member, copies the demo library (run the demo seed first), and walks the
 product like a person would: desktop at 1280x800, phone at 390x844, both at 2x.
 """
 
 import argparse
+import math
 import re
 import secrets
 import time
 from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
+
+from painted_fixture import painted_fox
 
 OUT = Path(__file__).resolve().parent / "screenshots"
 DESKTOP = {"viewport": {"width": 1280, "height": 800}, "device_scale_factor": 2}
@@ -36,7 +39,7 @@ def shot(page: Page, name: str) -> None:
 
 
 def studio_shot(page: Page, name: str) -> None:
-    """The whole drawing card (tools, canvas, Ask AI, frames) plus the save card, header out of the way."""
+    """The whole drawing card (steps, tools, canvas) plus the save card, header out of the way."""
     page.evaluate("document.querySelector('.topbar').style.position = 'static'")
     page.wait_for_timeout(1200)  # let the layer list finish sliding in
     page.locator("section.studio").screenshot(path=str(OUT / name), animations="disabled")
@@ -46,8 +49,7 @@ def studio_shot(page: Page, name: str) -> None:
 
 def hide_starters(page: Page) -> None:
     """The strip floats over an empty canvas until dismissed (then it's inert for the session)."""
-    if page.locator("#starter-strip:not([inert]) #starter-skip").count():
-        page.click("#starter-skip")
+    page.evaluate("document.querySelector('#starter-strip.show #starter-skip')?.click()")
 
 
 def card(page: Page, title: str):
@@ -77,22 +79,25 @@ def top(page: Page, selector: str, offset: int = 64) -> None:
     page.wait_for_timeout(500)
 
 
+def home(page: Page) -> None:
+    """Your assets (the library lives on the home view; the studio is one asset at a time)."""
+    if page.locator("body.view-studio").count():
+        page.click("#go-home")
+        page.wait_for_timeout(600)
+
+
 def open_asset(page: Page, asset: str) -> None:
     """An asset's page: tap its picture in Your assets."""
+    home(page)
     top(page, "#library-heading", 70)
     card(page, asset).locator(".thumb-button").click()
-    page.wait_for_selector("#where-used[open]")
-    page.wait_for_function("document.querySelector('#wu-linked .wu-card, #wu-linked .wu-empty')", timeout=30_000)
-
-
-def drag(page: Page, points: list[tuple[float, float]]) -> None:
-    """A finger path, in canvas fractions."""
-    doodle(page, [points])
+    page.wait_for_selector("#asset-page[open]")
+    page.wait_for_function("/\\(\\d+\\)/.test(document.querySelector('#ap-versions-count').textContent)", timeout=30_000)
 
 
 def open_breakdown(page: Page, asset: str) -> None:
     open_asset(page, asset)
-    page.click("#wu-breakdown")
+    page.click("#ap-breakdown")
     page.wait_for_selector("#breakdown[open]")
     page.wait_for_timeout(1200)
 
@@ -100,11 +105,11 @@ def open_breakdown(page: Page, asset: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", default="http://127.0.0.1:8000")
-    parser.add_argument("--with-ai", action="store_true", help="include the Ask AI sketch shot (billable)")
+    parser.add_argument("--with-ai", action="store_true", help="include the Spark, Refine, Reference, and Moment shots (billable)")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     email = f"ada-{secrets.token_hex(3)}@example.com"
-    password = "draw it once, animate it anywhere"
+    password = "draw it once, find it anywhere"
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -123,7 +128,7 @@ def main() -> None:
         desk = browser.new_context(**DESKTOP)
         desk.add_init_script(QUIET)
         page = desk.new_page()
-        page.on("dialog", lambda dialog: dialog.accept())  # "unsaved changes?" while hopping between scenes
+        page.on("dialog", lambda dialog: dialog.accept())  # "unsaved changes?" while hopping between drawings
         page.goto(args.base)
         page.wait_for_selector("#gate[open]")
         page.wait_for_timeout(3800)
@@ -139,91 +144,138 @@ def main() -> None:
         page.wait_for_timeout(4000)  # vector indexes pick up the copy within a couple of seconds
 
         page.evaluate("window.scrollTo(0, 0)")
+        page.click("#new-backdrop")
+        page.wait_for_timeout(600)
         page.locator("#starter-list button", has_text="Beach").click()
         page.wait_for_timeout(900)
         studio_shot(page, "03-starter-beach.png")
 
-        if args.with_ai:
-            page.click("#clear")
-            page.wait_for_timeout(600)
-            hide_starters(page)
-            page.click('[data-mode="sketch"]')
-            page.fill("#ai-prompt", "a lighthouse on a rocky cliff")
-            page.click("#ai-go")
-            page.wait_for_selector("text=Use sketch", timeout=90_000)
-            page.wait_for_timeout(2500)  # the strokes draw themselves in
-            studio_shot(page, "04-ask-ai-sketch.png")
-            page.keyboard.press("Escape")
+        # Bring in your work: a painted PSD (as from Photoshop or Procreate), layer for layer, pixels untouched.
+        psd = painted_fox(Path("/tmp") / "fox-painting.psd")
+        home(page)
+        page.evaluate("window.scrollTo(0, 0)")
+        page.evaluate("document.getElementById('drop-zone').hidden = false")
+        page.wait_for_timeout(500)
+        shot(page, "03a-drop-to-bring-in.png")
+        page.evaluate("document.getElementById('drop-zone').hidden = true")
+        page.set_input_files("#import-file", str(psd))
+        page.wait_for_selector("#library-status >> text=Draw over it", timeout=120_000)
+        page.click("#library-status >> text=Draw over it")
+        page.wait_for_timeout(2500)
+        studio_shot(page, "03b-bring-in.png")
 
+        if args.with_ai:  # AI Spark: artist's block, broken by one prompt that fits the canvas and the library
+            home(page)
+            page.evaluate("window.scrollTo(0, 0)")
+            page.click("#new-asset")
+            page.wait_for_timeout(600)
+            page.click("#spark-now")
+            page.wait_for_selector("#spark-go:not([disabled])", timeout=90_000)
+            page.wait_for_timeout(900)
+            shot(page, "04-spark.png")
+            page.click("#spark-close")
+
+            # Refine: AI plans the edits, the studio's code applies them to the artist's strokes
+            hide_starters(page)
+            top(page, "#canvas-frame", 140)
+            wobbly = [(0.42 + 0.09 * math.cos(i / 20 * math.tau) + (i % 3) * 0.006, 0.4 + 0.14 * math.sin(i / 20 * math.tau)) for i in range(21)]
+            doodle(page, [wobbly, [(0.37, 0.29), (0.35, 0.16), (0.4, 0.27)], [(0.47, 0.29), (0.49, 0.16), (0.44, 0.27)],
+                          [(0.38, 0.38), (0.385, 0.385)], [(0.46, 0.38), (0.465, 0.385)], [(0.39, 0.46), (0.42, 0.48), (0.45, 0.46)]])
+            page.click("#refine-now")
+            page.fill("#refine-how", "a rounder head")
+            page.click("#refine-go")
+            page.wait_for_selector("#spark-tray >> text=Keep it", timeout=90_000)
+            page.wait_for_timeout(1500)
+            studio_shot(page, "04b-refine.png")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(600)
+
+            # Reference: a part the artist needs, in the style of their layer, beside it
+            page.click("#reference-now")
+            page.fill("#refine-how", "its paw, seen from below")
+            page.click("#refine-go")
+            page.wait_for_selector("#spark-tray >> text=Add as a layer", timeout=120_000)
+            page.wait_for_timeout(1500)
+            studio_shot(page, "04c-reference.png")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(600)
+
+            # Moment: the drawing, untouched, in a scene
+            page.click("#moment-now")
+            page.fill("#moment-how", "napping on a sunny windowsill")
+            page.press("#moment-how", "Enter")
+            page.wait_for_selector("#spark-tray >> text=Keep backdrop", timeout=120_000)
+            page.wait_for_timeout(1500)
+            studio_shot(page, "04d-moment.png")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(600)
+            page.fill("#title", "Doodle Cat")
+            page.click("#save")
+            page.wait_for_selector("#drawing-status >> text=Its page", timeout=120_000)
+            page.click("#drawing-status >> text=Its page")
+            page.wait_for_selector("#asset-page[open] .ap-spark", timeout=30_000)
+            page.wait_for_timeout(1200)
+            page.locator("#ap-sparks-title").scroll_into_view_if_needed()
+            page.wait_for_timeout(600)
+            shot(page, "09b-sparks-shelf.png")
+            page.click("#ap-close")
+
+        home(page)
+        page.wait_for_timeout(800)
         top(page, "#library-heading", 70)
         page.wait_for_timeout(800)
         shot(page, "05-library.png")
 
-        open_asset(page, "Red Rocket")
-        page.wait_for_timeout(1500)
-        shot(page, "06-where-used.png")
-        page.fill("#wu-q", "the rocket flying high above the trees")
-        page.press("#wu-q", "Enter")
-        page.wait_for_function("document.querySelector('#wu-status-line').textContent.includes('most similar')", timeout=30_000)
-        page.wait_for_timeout(1500)
-        shot(page, "07-asset-shot-search.png")
-        page.click("#wu-close")
+        # One query, four perspectives: none of these words are in the fox's name or tags.
+        page.fill("#query", "a sly woodland animal")
+        page.press("#query", "Enter")
+        page.wait_for_selector("#lenses:not([hidden])", timeout=30_000)
+        page.wait_for_timeout(1200)
+        top(page, "#search-form", 70)
+        shot(page, "06-perspectives.png")
 
-        # Search with a drawing: a rough rocket finds the rocket assets.
-        page.click("#clear")
-        page.wait_for_timeout(500)
+        # Search with a drawing: a rough rocket, doodled in the studio, finds the rocket assets.
+        page.fill("#query", "")
+        page.click("#new-asset")
+        page.wait_for_timeout(600)
         hide_starters(page)
         top(page, "#canvas-frame", 140)
         doodle(page, [
             [(0.45, 0.75), (0.5, 0.2), (0.55, 0.75), (0.45, 0.75)],  # a rocket body
             [(0.48, 0.78), (0.5, 0.9), (0.52, 0.78)],                 # flame
         ])
+        home(page)
         page.click("#search-sketch")
-        page.wait_for_function("document.querySelector('#library-status').textContent.includes('Your drawing was the search')", timeout=30_000)
+        page.wait_for_function("document.querySelector('#library-status').textContent.includes('Atlas vector searches')", timeout=30_000)
         page.wait_for_timeout(1200)
-        top(page, "#library-heading", 70)
+        top(page, "#search-form", 70)
         shot(page, "08-search-by-drawing.png")
 
-        # Move it: Little Fox on the beach, dragged along a path with a finger, then kept and shared.
-        page.click("#clear")
-        page.wait_for_timeout(500)
-        page.select_option("#scene-backdrop", "starter:beach")
-        top(page, "#library-heading", 70)
-        card(page, "Little Fox").get_by_role("button", name="Animate it").click()
-        page.wait_for_timeout(1800)
-        top(page, "#canvas-frame", 140)
-        drag(page, [(0.5, 0.56), (0.6, 0.42), (0.7, 0.6), (0.8, 0.45), (0.88, 0.58)])
-        page.wait_for_timeout(1700)
-        studio_shot(page, "09c-motion-preview.png")
-        page.locator("#drawing-status button", has_text="How it moves").click()
-        page.wait_for_selector("#explain-sheet[open]")
-        page.wait_for_timeout(900)
-        shot(page, "09d-how-it-moves.png")
-        page.click("#explain-close")
-        page.wait_for_timeout(300)
-        page.locator("#spark-tray button", has_text="Keep").click()
+        # Patterns: the library's own vectors, compared view against view (no new embeddings)
+        page.click("#patterns-open")
+        page.wait_for_function("document.querySelector('#pt-status').textContent.includes('compared')", timeout=30_000)
         page.wait_for_timeout(1200)
-        page.evaluate("document.getElementById('advanced-tools').open = true")  # the frame strip
-        page.click("#frame-play")  # stop the auto-play on frame 1
-        page.locator('#frame-list [data-frame="12"]').click()
-        page.wait_for_timeout(800)
-        studio_shot(page, "09-flipbook.png")
-        page.click("#share-open")
-        page.wait_for_selector("#share-ready:not([hidden])", timeout=180_000)
+        shot(page, "08b-patterns.png")
+        page.click("#pt-close")
+
+        open_asset(page, "Little Fox")
         page.wait_for_timeout(1500)
-        shot(page, "09e-share.png")
-        shared_url = page.input_value("#share-url")
-        page.click("#share-close")
+        shot(page, "09-asset-page.png")
+        page.click("#ap-export")
+        page.wait_for_selector("#export[open]")
+        page.wait_for_timeout(1200)
+        shot(page, "10-export.png")
+        page.click("#ex-close")
 
         open_breakdown(page, "Little Fox")
         page.click(".bd-behind summary")
         page.click("#bd-replay")
         page.wait_for_timeout(800)  # mid-replay (a 19-stroke replay runs 2.5 s)
-        shot(page, "10-watch-it-being-made.png")
+        shot(page, "11-watch-it-being-made.png")
         page.wait_for_timeout(3000)
         page.locator("#bd-evolution-group").scroll_into_view_if_needed()
         page.wait_for_timeout(800)
-        shot(page, "11-evolution.png")
+        shot(page, "12-evolution.png")
         storage = desk.storage_state()
         desk.close()
 
@@ -234,18 +286,13 @@ def main() -> None:
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(args.base)
         page.wait_for_selector(".card", timeout=30_000)
-        page.wait_for_timeout(1500)
-        shot(page, "12-studio-phone.png")
+        page.fill("#query", "something that flies")
+        page.press("#query", "Enter")
+        page.wait_for_selector("#lenses:not([hidden])", timeout=30_000)
+        page.wait_for_timeout(1200)
+        top(page, "#lenses", 70)
+        shot(page, "14-search-phone.png")
         phone.close()
-
-        print("Phone, anyone with the link:", flush=True)
-        guest = browser.new_context(**PHONE)
-        page = guest.new_page()
-        page.goto(shared_url)
-        page.wait_for_timeout(2500)
-        page.screenshot(path=str(OUT / "13-shared-scene-phone.png"), full_page=True, animations="disabled")
-        print("  13-shared-scene-phone.png", flush=True)
-        guest.close()
         browser.close()
     print(f"Done: {OUT} (account {email})", flush=True)
 

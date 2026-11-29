@@ -4,23 +4,23 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f1">
-  <meta name="description" content="Keep the pencil. Hand AI the in-betweens. Inkling poses your own strokes into flipbooks, finds your art by sketch, and shows who made every line.">
+  <meta name="description" content="Make 2D assets by hand with AI as a spark, never the artist. Find and browse them by look, meaning, or a doodle with Voyage AI, see the patterns across your library, and export layered SVG, PSD, and OpenRaster to Animate, Harmony, OpenToonz, or Krita.">
   <title>Inkling: AI that works for your pencil</title>
   <link rel="canonical" href="__ORIGIN__/">
-  <meta name="keywords" content="AI animation, flipbook, drawing app, sketch search, AI art tools for artists, MongoDB Atlas Vector Search, Voyage AI, multimodal embeddings, Gemini">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Inkling","alternateName":"Inkling: AI that works for your pencil","url":"__ORIGIN__/","image":"__ORIGIN__/og.png","applicationCategory":"DesignApplication","operatingSystem":"Any (web browser)","browserRequirements":"A modern browser; works with finger, stylus, or mouse","description":"Keep the pencil. Hand AI the in-betweens. Inkling poses your own strokes into flipbooks, finds your art by sketch with Voyage AI and MongoDB Atlas Vector Search, and shows who made every line.","featureList":["Flipbooks of your exact strokes: Gemini picks the keyframes, math fills the in-betweens","Search your sketchbook by drawing or words (Voyage AI multimodal embeddings + MongoDB Atlas Vector Search)","Every stroke has an author: a live meter of your hand vs AI drafts","Non-destructive AI takes: compare, branch, keep, undo","Free effects (snow, rain, sparkles, confetti, bubbles) drawn by code","The Lab: edit any flipbook as p5.js code, or have AI write a sketch over your strokes"],"isAccessibleForFree":true,"sameAs":["https://github.com/ranfysvalle02/mdb-animations"]}</script>
+  <meta name="keywords" content="drawing app, 2D assets, sketch search, multimodal search, AI art tools for artists, Voyage AI, multimodal embeddings, MongoDB Atlas Vector Search, layered SVG export, PSD export, OpenRaster, Toon Boom Harmony, Adobe Animate, OpenToonz, Krita">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Inkling","alternateName":"Inkling: AI that works for your pencil","url":"__ORIGIN__/","image":"__ORIGIN__/og.png","applicationCategory":"DesignApplication","operatingSystem":"Any (web browser)","browserRequirements":"A modern browser; works with finger, stylus, or mouse","description":"Draw 2D assets by hand, refine them with AI on your terms, find any of them by look, meaning, or a doodle, and export layered SVG, PSD, and OpenRaster files to Animate, Harmony, OpenToonz, or Krita.","featureList":["Draw layered 2D assets with pressure, shapes, stamps, and layers","Refine: AI plans the edits, code applies them to your own strokes","Every asset embedded four ways by Voyage AI: whole, look, meaning, tags","Search by words, a sketch, a picture, or another asset, and see what each perspective finds","Export layered SVG, PSD, OpenRaster, and transparent PNG for animation software","Every stroke has an author: a live meter of your hand vs AI drafts"],"isAccessibleForFree":true,"sameAs":["https://github.com/ranfysvalle02/mdb-animations"]}</script>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Inkling">
   <meta property="og:url" content="__ORIGIN__/">
   <meta property="og:title" content="Inkling: AI that works for your pencil">
-  <meta property="og:description" content="You draw the moments that matter. AI handles everything in between: flipbooks of your exact strokes, never redrawn; search by sketch; every stroke has an author.">
+  <meta property="og:description" content="Your pencil makes the art. AI sparks it. Voyage AI finds it from any angle, and the patterns across your library. Export layered files to the animation software you already use.">
   <meta property="og:image" content="__ORIGIN__/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Inkling on a phone: the drawing studio, and Little Fox replayed stroke by stroke at 89% your hand">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Inkling: AI that works for your pencil">
-  <meta name="twitter:description" content="Keep the pencil. Hand AI the in-betweens. AI that choreographs your strokes instead of redrawing them.">
+  <meta name="twitter:description" content="Draw it by hand, refine it with AI, find it by look, meaning, or a doodle, and export layered SVG, PSD, and OpenRaster.">
   <meta name="twitter:image" content="__ORIGIN__/og.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M14 4C14 4 6 14 6 19.5a8 8 0 0 0 16 0C22 14 14 4 14 4z' fill='%23123b38'/%3E%3Cpath d='M25 3l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z' fill='%237c3aed'/%3E%3C/svg%3E">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -61,8 +61,8 @@
       <button type="button" data-go="home" style="--i:0"><span class="menu-icon">&#9670;</span><span><b>Your assets</b><small>Start something new, or pick up an asset</small></span></button>
       <button type="button" data-go="draw" style="--i:0"><span class="menu-icon">&#9999;&#65039;</span><span><b>Back to the canvas</b><small>Whatever you were making</small></span></button>
       <button type="button" data-go="starters" style="--i:1"><span class="menu-icon">&#10024;</span><span><b>Starters</b><small>A beach, outer space, a character sheet</small></span></button>
-      <button type="button" data-go="lab" style="--i:3"><span class="menu-icon">&#10216;/&#10217;</span><span><b>Lab</b><small>Your strokes as p5.js code, and AI-written sketches</small></span></button>
-      <button type="button" data-go="find" data-online style="--i:5"><span class="menu-icon">&#9678;</span><span><b>Search assets</b><small>By words, voice, or a sketch</small></span></button>
+      <button type="button" data-go="find" data-online style="--i:3"><span class="menu-icon">&#9678;</span><span><b>Search assets</b><small>By words, a sketch, or a picture, four ways</small></span></button>
+      <button type="button" data-go="export" style="--i:4"><span class="menu-icon">&#10515;</span><span><b>Export</b><small>SVG, PSD, OpenRaster, PNG for your animation software</small></span></button>
       <button type="button" data-go="help" style="--i:6"><span class="menu-icon">?</span><span><b>How it works</b><small>You draw. AI assists. You decide.</small></span></button>
       <button type="button" data-go="hood" style="--i:7"><span class="menu-icon">&#9881;</span><span><b>Under the hood</b><small>Voyage AI, MongoDB Atlas, Gemini, in plain words</small></span></button>
       <button type="button" data-go="install" id="menu-install" style="--i:8" hidden><span class="menu-icon">&#128242;</span><span><b>Install Inkling</b><small>On your home screen. Draws even in airplane mode</small></span></button>
@@ -76,40 +76,35 @@
 
   <main>
     <section class="hero">
-      <h1>Keep the pencil. <span>Hand AI the <i class="nb">in-betweens.</i></span></h1>
-      <p class="hero-sub">You draw the moments that matter. AI handles everything in between.</p>
+      <h1>Your pencil makes the art. <span>AI sparks it. <i class="nb">Voyage finds the patterns.</i></span></h1>
+      <p class="hero-sub">Make assets by hand. Call on AI for a spark, a reference, a stage, or a cleaner line, never for the art itself. Find and browse all of it by look, meaning, or a doodle, then hand it to the animation software you already use.</p>
     </section>
 
     <section class="launcher" aria-label="Start something">
       <button type="button" id="new-asset" class="launch-tile"><span class="launch-icon" aria-hidden="true">&#9999;&#65039;</span><b>+ New asset</b><small>A character or prop, in 2D. Rough is fine.</small></button>
-      <button type="button" id="new-backdrop" class="launch-tile"><span class="launch-icon" aria-hidden="true">&#127748;</span><b>+ New backdrop</b><small>Where your shots happen. Start from a scene, or draw your own.</small></button>
+      <button type="button" id="bring-in" class="launch-tile bring-in-tile" data-online><span class="launch-icon" aria-hidden="true">&#10514;</span><b>Bring in your work</b><small>A PSD from Photoshop or Procreate, OpenRaster from Krita, or a PNG. Every layer, exactly as painted. Or just drop it anywhere.</small></button>
+      <button type="button" id="new-backdrop" class="launch-tile"><span class="launch-icon" aria-hidden="true">&#127748;</span><b>+ New backdrop</b><small>A place, in 2D. Start from a scene, or draw your own.</small></button>
     </section>
-    <ol class="help-flow how-steps" aria-label="How it works">
-        <li><b>&#9999;&#65039; Make an asset</b><span>Draw it rough, bring in a picture, or &#10022; Generate one. &#10022; Refine cleans up what you pick; &#129460; Rig finds its legs and tail. Save: AI names and tags it.</span></li>
-        <li><b>&#12336; Make a shot</b><span>Your asset starts moving on its own, ten seconds, legs and all. Drag your finger to give it a new path; switch Walk &middot; Hop &middot; Glide &middot; Fly.</span></li>
-        <li><b>&#127902; Flip the flipbook</b><span>Your shot as a little book: drag across the pages to riffle them. Print it, or share a looping link.</span></li>
-        <li><b>&#9678; Find it again</b><span>Search your assets by words or a doodle. Each asset lists every shot it&rsquo;s in.</span></li>
-    </ol>
+    <section class="roles" aria-labelledby="roles-title">
+      <p id="roles-title" class="roles-title"><b>Inkling does one thing: the asset.</b> Every layer owns its job, and stops at its edge.</p>
+      <ol class="roles-list">
+        <li class="role-you"><b>&#9999;&#65039; You</b><span>make the art</span><small>Here, or in the tools you love: every layer comes in as painted.</small></li>
+        <li class="role-ai"><b>&#10022; Gemini</b><span>suggests</span><small>Sparks, references, moments, refine plans. Previews until you keep them.</small></li>
+        <li class="role-voyage"><b>&#9678; Voyage AI</b><span>remembers</span><small>Four views of every asset, and the patterns across them.</small></li>
+        <li class="role-atlas"><b>&#9670; MongoDB Atlas</b><span>keeps it</span><small>One document per asset, private to you.</small></li>
+        <li class="role-out"><b>&#10515; Your animation software</b><span>animates</span><small>Layered SVG, PSD, OpenRaster: a clean hand-off.</small></li>
+      </ol>
+    </section>
 
     <section class="library" data-online aria-labelledby="library-heading">
       <div class="library-head">
-        <div><h2 id="library-heading">Your assets</h2><p class="library-sub">Open one to see its shots, or tap &#12336; New shot to make another.</p></div>
-        <button type="button" id="browse" class="link-button">Show all</button>
+        <div><h2 id="library-heading">Your assets</h2><p class="library-sub">Search by words, a doodle, or a picture. Every result says which perspective found it.</p></div>
+        <span class="library-actions"><button type="button" id="patterns-open" class="pill ai-pill" data-tip="Patterns|What Voyage notices across your library: twins, look-alikes that mean different things, one idea drawn two ways, and themes with gaps. Compares the vectors your assets already have: no new embeddings.">&#10022; Patterns</button><button type="button" id="browse" class="link-button">Show all</button></span>
       </div>
-      <div class="library-tabs" role="tablist" aria-label="Library" hidden>
-        <button type="button" role="tab" id="tab-all" data-tab="all" aria-selected="true">&#10022; Everything</button>
-        <button type="button" role="tab" id="tab-asset" data-tab="asset" aria-selected="false">&#9670; Assets</button>
-        <button type="button" role="tab" id="tab-backdrop" data-tab="backdrop" aria-selected="false">&#9636; Backdrops</button>
-        <button type="button" role="tab" id="tab-frame" data-tab="frame" aria-selected="false">&#127902; Animated scenes</button>
-        <button type="button" role="tab" id="tab-shot" data-tab="shot" aria-selected="false" hidden>&#9635; Scenes</button>
-        <button type="button" role="tab" id="tab-idea" data-tab="idea" aria-selected="false" hidden>&#9998; Ideas</button>
-      </div>
-      <form id="search-form" class="search-bar" role="search"><label class="sr-only" for="query">Search by describing it</label><input id="query" type="search" maxlength="12000" required placeholder="Describe an asset&hellip;"><button type="button" class="voice-button" data-voice-for="query" aria-label="Speak a search" hidden>&#127908;</button><button type="button" id="search-sketch" class="search-sketch" aria-label="Search with my drawing" data-tip="Search with my drawing|What's on the canvas becomes the query. Doodle a rocket, find your rockets."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></button><button class="search-go" type="submit" aria-label="Search">&#8594;</button></form>
+      <form id="search-form" class="search-bar" role="search"><label class="sr-only" for="query">Search by describing it</label><input id="query" type="search" maxlength="500" placeholder="Describe an asset&hellip;"><button type="button" class="voice-button" data-voice-for="query" aria-label="Speak a search" hidden>&#127908;</button><button type="button" id="search-sketch" class="search-sketch" aria-label="Search with my drawing" data-tip="Search with my drawing|What's on the canvas becomes the query (with any words in the box). Doodle a rocket, find your rockets."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></button><button type="button" id="search-picture" class="search-sketch" aria-label="Search with a picture" data-tip="Search with a picture|A photo, a scan, a reference: Voyage embeds it, with any words in the box, as one query. It isn't saved."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M5 17l4.5-4.5 3 3 2.5-2.5L19.5 17"/></svg></button><input type="file" id="search-picture-file" accept="image/png,image/jpeg,image/webp" hidden><button class="search-go" type="submit" aria-label="Search">&#8594;</button></form>
       <div id="search-hints" class="search-hints" role="group" aria-label="Try a search"></div>
-      <div id="asset-filters" class="filters asset-filters" role="group" aria-label="Filter assets by how they were made" hidden></div>
-      <div id="frame-filters" class="filters frame-filters" hidden><label for="frame-asset">With</label><select id="frame-asset" aria-label="Only frames with this asset"><option value="">any asset</option></select></div>
-      <div id="tag-filters" class="filters" role="group" aria-label="Filter by tag" hidden></div>
-      <div id="status-filters" class="filters" role="group" aria-label="Filter scenes by status" hidden></div>
+      <div id="asset-filters" class="filters asset-filters" role="group" aria-label="Filter assets by how they were made"></div>
+      <div id="lenses" class="lenses" role="tablist" aria-label="Seen from which perspective" hidden></div>
       <p id="library-status" class="status" role="status" aria-live="polite">Loading...</p>
       <div id="results" class="results"></div>
     </section>
@@ -117,18 +112,13 @@
     <section class="studio" aria-labelledby="canvas-heading">
       <h2 id="canvas-heading" class="sr-only">Canvas</h2>
       <nav class="crumbs" aria-label="Where you are"><button type="button" id="go-home" class="crumb-home">&larr; Assets</button><span id="crumb-trail" class="crumb-trail"></span>
-        <ol id="steps" class="steps" aria-label="Asset, then shot, then flipbook"></ol>
-        <span id="make-from" class="make-from" hidden>
-          <button type="button" id="from-image" class="pill" data-tip="From an image|Any PNG or JPG (a scan, a photo of your sketchbook, an AI picture) becomes editable strokes, right here in your browser.">&#10514; From an image</button>
+        <ol id="steps" class="steps" aria-label="Draw, then save, then export"></ol>
+        <span id="make-from" class="make-from">
+          <button type="button" id="import-open" class="pill primary-pill" data-online data-tip="Bring in a file|A PSD (Photoshop, Procreate, Clip Studio), OpenRaster (Krita, GIMP), or PNG: every layer comes in exactly as painted, as an asset. Drop the same file again for its next version.">&#10514; Bring in a file</button>
+          <button type="button" id="from-image" class="pill" data-tip="Trace an image|A scan or a photo of your sketchbook becomes editable strokes, right here in your browser.">&#9998; Trace an image</button>
+          <input type="file" id="import-file" accept=".psd,.ora,.procreate,image/png,image/jpeg,image/webp" multiple hidden>
           <input type="file" id="image-file" accept="image/png,image/jpeg,image/webp" hidden>
-          <button type="button" id="make-picture" class="pill ai-pill" data-online data-tip="Generate|Say what it is. AI draws clean line art, and the studio traces it into strokes you can refine, rig, and animate.">&#10022; Generate</button>
         </span></nav>
-      <form id="picture-form" class="picture-form" data-online hidden autocomplete="off">
-        <label class="sr-only" for="picture-prompt">What should AI draw?</label>
-        <input id="picture-prompt" maxlength="300" minlength="3" required enterkeyhint="go" placeholder="What is it? e.g. &ldquo;a little fox in a red scarf&rdquo;">
-        <button type="submit" id="picture-go" class="pill primary">&#10022; Draw it</button>
-        <button type="button" id="picture-cancel" class="pill ghost" aria-label="Cancel">&times;</button>
-      </form>
       <p id="step-hint" class="step-hint" role="status" aria-live="polite"></p>
       <div class="canvas-card">
         <form id="refine-pick" class="refine-pick" data-online hidden autocomplete="off" aria-labelledby="refine-pick-title">
@@ -136,24 +126,33 @@
           <div id="refine-options" class="refine-options" role="radiogroup" aria-labelledby="refine-pick-title"></div>
           <label class="sr-only" for="refine-how">How should it change? (optional)</label>
           <input id="refine-how" maxlength="120" enterkeyhint="go" placeholder="How? Optional: &ldquo;bigger ears&rdquo;, &ldquo;smoother lines&rdquo;&hellip;">
-          <div class="refine-pick-actions"><button type="submit" id="refine-go" class="pill primary">&#10022; Refine it</button><button type="button" id="refine-cancel" class="pill ghost">Cancel</button><small>A preview: nothing changes until you keep it.</small></div>
+          <div class="refine-pick-actions"><button type="submit" id="refine-go" class="pill primary">&#10022; Refine it</button><button type="button" id="refine-cancel" class="pill ghost">Cancel</button><small id="refine-note">A preview: nothing changes until you keep it.</small></div>
+        </form>
+        <form id="moment-pick" class="refine-pick moment-pick" data-online hidden autocomplete="off" aria-labelledby="moment-pick-title">
+          <p id="moment-pick-title" class="refine-pick-title">&#127916; Put it in a moment</p>
+          <label class="sr-only" for="moment-how">Where is it, or what&rsquo;s happening?</label>
+          <div class="voice-input"><input id="moment-how" maxlength="200" minlength="3" required enterkeyhint="go" placeholder="Where? What&rsquo;s happening?"><button type="button" class="voice-button" data-voice-for="moment-how" aria-label="Speak a moment" hidden>&#127908;</button></div>
+          <div id="moment-examples" class="examples"></div>
+          <div class="refine-pick-actions"><button type="submit" class="pill primary">&#127916; Build the moment</button><button type="button" id="moment-cancel" class="pill ghost">Cancel</button><small>Your lines stay exactly as drawn. The backdrop lands as its own bottom layer.</small></div>
         </form>
         <div class="toolbar" role="toolbar" aria-label="Drawing tools">
           <div class="tools" role="group" aria-label="Tool">
             <button type="button" class="tool" data-tool="pen" aria-pressed="true" aria-label="Pen" data-tip="Pen &middot; B|Pressure-sensitive with a stylus."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></button>
             <button type="button" class="tool" data-tool="eraser" aria-pressed="false" aria-label="Eraser" data-tip="Eraser &middot; E|Only erases the selected layer."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l9-9 6 6-6 6H7z"/><path d="M8 11l6 6M13 19h8"/></svg></button>
             <button type="button" class="tool" data-tool="move" aria-pressed="false" aria-label="Select and move" data-tip="Select &amp; move &middot; V|Tap anything you drew or placed to grab it. Drag to move; pull the corner to resize."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg></button>
-            <button type="button" class="tool path-tool" data-tool="path" aria-pressed="false" aria-label="Path: drag something along a trail" data-tip="Path &middot; T|Drag from something you drew: it travels your trail for 10 seconds. One path per layer. Plain math, no AI."><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2"/><path d="M7 17c3-1 3-6 6-7s4 3 7-3" stroke-dasharray="3 2.4"/><path d="M17 6l3 1-1 3"/></svg><span class="tool-word">Path</span></button>
-            <button type="button" id="refine-now" class="tool refine-tool" data-online aria-label="Refine with AI" data-tip="Refine|Pick what to clean up (your drawing, an asset in this shot, or the backdrop) and, if you like, say how. AI keeps its pose, style, and colors. A preview you keep or skip.">&#10022;<span class="tool-word">Refine</span></button>
-            <button type="button" id="rig-now" class="tool rig-tool" data-online aria-label="Rig: find its legs, arms, and tail" data-tip="Rig|AI finds the legs, arms, tail, wings, and head, and the joint each one swings on. You see them move; redo it if it's off.">&#129460;<span class="tool-word">Rig</span></button>
             <button type="button" class="tool" data-tool="line" aria-pressed="false" aria-label="Line" data-tip="Line &middot; L|Shift snaps to 45&deg;."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L19 5"/></svg></button>
-            <button type="button" class="tool" data-tool="rect" aria-pressed="false" aria-label="Rectangle" data-tip="Rectangle &middot; R|Shift for a square."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+            <button type="button" class="tool" data-tool="rect" aria-pressed="false" aria-label="Rectangle" data-tip="Rectangle &middot; U|Shift for a square."><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
             <button type="button" class="tool" data-tool="ellipse" aria-pressed="false" aria-label="Ellipse" data-tip="Ellipse &middot; O|Shift for a circle."><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
             <button type="button" class="tool stamp-tool" data-tool="stamp" aria-pressed="false" aria-expanded="false" aria-controls="kit" aria-label="Shapes and brushes" data-tip="Shapes &amp; brushes &middot; K|Stars, leaves, clouds, figures, and your own art as a brush. Tap to stamp, drag to scatter."><canvas id="stamp-icon" width="48" height="48" aria-hidden="true"></canvas></button>
           </div>
+          <div class="tools ai-group" role="group" aria-label="AI, when you ask" data-online>
+            <button type="button" id="spark-now" class="tool ai-tool" aria-expanded="false" aria-controls="spark-card" aria-label="AI Spark" data-tip="Spark &middot; I|Artist&rsquo;s block? AI suggests one thing to draw, fitted to your canvas and your library. You draw it.">&#128161;<span class="tool-word">Spark</span></button>
+            <button type="button" id="reference-now" class="tool ai-tool" aria-expanded="false" aria-label="AI Reference" data-tip="Reference &middot; H|Need a left fist, a paw from behind? AI draws just that part in your layer&rsquo;s style, beside your work, on its own layer to trace or delete.">&#9995;<span class="tool-word">Reference</span></button>
+            <button type="button" id="moment-now" class="tool ai-tool" aria-expanded="false" aria-label="AI Moment" data-tip="Moment &middot; M|Put your drawing into a scene or a situation. Your lines stay untouched; the backdrop lands as its own layer underneath.">&#127916;<span class="tool-word">Moment</span></button>
+            <button type="button" id="refine-now" class="tool ai-tool refine-tool" aria-expanded="false" aria-label="Refine with AI" data-tip="Refine &middot; R|Pick a layer to clean up and, if you like, say how. AI plans the edits (round this, straighten that); code applies them to your own strokes. A preview you keep or skip.">&#10022;<span class="tool-word">Refine</span></button>
+          </div>
           <div class="history" role="group" aria-label="History"><button type="button" id="undo" class="icon-button" disabled aria-label="Undo" data-tip="Undo &middot; Cmd/Ctrl+Z">&#8630;</button><button type="button" id="redo" class="icon-button" disabled aria-label="Redo" data-tip="Redo &middot; Shift+Cmd/Ctrl+Z">&#8631;</button></div>
           <button type="button" id="focus-toggle" class="focus-button" aria-label="Focus mode" aria-pressed="false" data-tip="Focus &middot; F|Full-screen canvas for finger and pencil. Esc to leave."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Focus</span></button>
-          <button type="button" id="lab-open" hidden class="focus-button lab-button" aria-label="Open the Lab" data-tip="Lab &middot; L|Your strokes as code: 3D, presets, and AI-written p5.js you can read and edit. Bake it back into frames."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg><span>Lab</span></button>
           <div class="toolbar-row">
             <div class="swatches" id="swatches" role="group" aria-label="Ink colors">
               <button type="button" class="ink-dot" data-color="#123b38" aria-label="Ink" aria-pressed="true" style="--c:#123b38"></button>
@@ -168,7 +167,6 @@
             <label class="fill-control" data-tip="Fill|Fills rectangles and ellipses."><input type="checkbox" id="fill-on" aria-label="Fill shapes"><span>Fill</span><input type="color" id="fill-color" value="#c3f192" aria-label="Fill color"></label>
             <label class="size-control" data-tip="Size &middot; [ ]"><input id="width" type="range" min="1" max="40" value="6" aria-label="Brush size"><output id="width-value" for="width">6</output></label>
             <span class="toolbar-spacer"></span>
-            <span id="guide-controls" class="guide-controls" hidden><button type="button" id="guides-toggle" class="icon-button" aria-pressed="true">Guides (0)</button><button type="button" id="guides-clear" class="icon-button" aria-label="Remove trace guides">&times;</button></span>
             <button type="button" id="clear" class="icon-button" aria-label="Clear canvas" data-tip="Clear|Fresh canvas. Undo brings it back.">&#10005;</button>
             <button type="button" id="layers-toggle" class="icon-button layers-toggle" aria-expanded="false" aria-controls="layers-panel" data-tip="Layers|Like sheets of tracing paper.">&#9636; <span id="layers-count">1</span></button>
           </div>
@@ -179,29 +177,22 @@
             <canvas id="drawing" width="1000" height="650" aria-label="Drawing canvas. Draw with a pen, finger, or mouse.">Your browser needs canvas support to draw.</canvas>
             <canvas id="overlay" width="1000" height="650" aria-hidden="true"></canvas>
             <div id="brush-cursor" class="brush-cursor" aria-hidden="true" hidden></div>
-            <button type="button" id="wand" hidden class="wand-fab" aria-label="Magic wand: a nudge to get going" data-tip="Magic wand &middot; W|Stuck, or just starting? A playful prompt, a creative rule, a timer. Your hand does the rest.">&#129668;</button>
-            <div id="flow-banner" class="flow-banner" role="status" hidden><span id="flow-text"></span><b id="flow-clock"></b><span id="flow-actions" class="flow-actions"></span><button type="button" id="flow-stop" aria-label="Stop the flow timer">&times;</button><i id="flow-bar" aria-hidden="true"></i></div>
+            <div id="flow-banner" class="flow-banner" role="status" hidden><span aria-hidden="true">&#128161;</span><span id="flow-text"></span><button type="button" id="flow-stop" aria-label="Unpin the spark">&times;</button></div>
             <p class="rotate-hint" aria-hidden="true">&#10227; Turn your phone sideways for a bigger page</p>
             <button type="button" id="authorship" class="authorship" hidden data-tip="Who made this|Strokes by your hand vs. AI drafts you accepted. Tap for the full breakdown."></button>
             <button type="button" id="layer-hud" class="layer-hud" data-tip="You're on this layer|New ink lands here. Tap to see every layer." hidden></button>
-            <form id="spark-popover" class="popover" hidden>
-              <label class="sr-only" for="spark-prompt">What should AI fix here?</label>
-              <div class="voice-input"><input id="spark-prompt" maxlength="300" autocomplete="off" placeholder="What's wrong? e.g. &ldquo;make the eye look left&rdquo;"><button type="button" class="voice-button" data-voice-for="spark-prompt" aria-label="Speak a fix" hidden>&#127908;</button></div>
-              <div class="popover-actions">
-                <button type="submit" id="spark-strokes" class="pill primary" data-tip="Strokes &middot; Enter|A few editable lines in your ink.">&#10022; Fix it</button>
-                <button type="button" id="spark-guide" class="pill" data-tip="Trace guide &middot; Shift+Enter|A faint picture to trace. Never saved.">Trace guide</button>
-                <button type="button" id="spark-cancel" class="pill ghost" aria-label="Cancel">&times;</button>
-              </div>
-            </form>
             <div id="spark-tray" class="tray" role="status" aria-live="polite" hidden></div>
             <div id="starter-strip" class="starter-strip" aria-hidden="true">
-              <div class="starter-strip-head"><b>Or start from a scene</b><button type="button" id="starter-skip" class="starter-skip" aria-label="Hide starters">&times;</button></div>
+              <div class="starter-strip-head"><b>Or start from a scene</b><button type="button" id="starter-spark" class="starter-spark" data-online>&#128161; No idea yet? Spark one</button><button type="button" id="starter-skip" class="starter-skip" aria-label="Hide starters">&times;</button></div>
               <div id="starter-list" class="starter-list" role="list"></div>
             </div>
           </div>
 
+          <aside id="ai-rail" class="ai-rail" data-online aria-label="AI, when you ask">
+            <div class="ai-rail-head"><p><b>&#10022; AI, when you ask</b><small>The paper is yours. Suggestions wait here.</small></p><button type="button" id="ai-rail-close" class="close" aria-label="Close the AI rail">&times;</button></div>
+          </aside>
           <aside class="layers" id="layers-panel" aria-labelledby="layers-heading">
-            <div class="layers-head"><h3 id="layers-heading">Layers</h3><button type="button" id="layer-scope" class="layer-scope" aria-pressed="true" hidden data-tip="Edit every frame|Show, hide, move, resize, rename, add, or delete a layer in every frame of the animation at once. Tap for this frame only.">All frames</button><button type="button" id="layer-add" class="icon-button" aria-label="New layer" data-tip="New layer">+</button></div>
+            <div class="layers-head"><h3 id="layers-heading">Layers</h3><button type="button" id="layer-add" class="icon-button" aria-label="New layer" data-tip="New layer">+</button></div>
             <ol id="layer-list" class="layer-list" aria-label="Layers, top to bottom"></ol>
             <div class="layer-props">
               <label for="layer-opacity">Opacity <output id="layer-opacity-value" for="layer-opacity">100%</output></label>
@@ -221,99 +212,36 @@
           <div id="kit-body" class="kit-body"></div>
           <p class="nudge-fine">Tap to stamp, drag to scatter. Your ink color, your size. Plain geometry, no AI.</p>
         </div>
-        <div id="nudge" class="nudge" role="dialog" aria-labelledby="nudge-title" hidden>
-          <div class="nudge-head"><p id="nudge-kicker" class="eyebrow">&#129668; A little nudge</p><button type="button" id="nudge-close" class="close" aria-label="Close">&times;</button></div>
-          <h3 id="nudge-title" class="nudge-prompt"></h3>
-          <p id="nudge-rule" class="nudge-rule"></p>
-          <div class="nudge-time" role="radiogroup" aria-label="Flow timer">
-            <button type="button" role="radio" data-seconds="60" aria-checked="false">1 min</button>
-            <button type="button" role="radio" data-seconds="120" aria-checked="true">2 min</button>
-            <button type="button" role="radio" data-seconds="300" aria-checked="false">5 min</button>
-            <button type="button" role="radio" data-seconds="0" aria-checked="false">No timer</button>
-          </div>
+        <div id="spark-card" class="nudge spark-card" role="dialog" aria-labelledby="spark-title" hidden>
+          <div class="nudge-head"><p id="spark-kicker" class="eyebrow">&#128161; Spark</p><button type="button" id="spark-close" class="close" aria-label="Close">&times;</button></div>
+          <h3 id="spark-title" class="nudge-prompt"></h3>
+          <p id="spark-rule" class="nudge-rule" hidden></p>
+          <p id="spark-why" class="spark-why" hidden></p>
           <div class="nudge-actions">
-            <button type="button" id="nudge-go" class="scene-go primary">&#9999;&#65039; Go</button>
-            <button type="button" id="nudge-again" class="scene-go">&#8635; Another</button>
-            <button type="button" id="nudge-ai" class="scene-go"></button>
+            <button type="button" id="spark-go" class="scene-go primary" data-tip="Draw it|Pins the spark above the canvas. Your hand does the rest.">&#9999;&#65039; Draw it</button>
+            <button type="button" id="spark-sketch" class="scene-go" data-tip="Sketch a start|A faint blue-pencil draft on its own layer, to trace or ignore. Uses one AI draft.">&#10022; Sketch a start</button>
+            <button type="button" id="spark-again" class="scene-go">&#8635; Another</button>
           </div>
-          <p class="nudge-fine">Just a nudge. Your hand does the rest.</p>
-        </div>
-        <div id="shot-bar" class="shot-bar" hidden>
-          <p id="shot-hint" class="shot-hint"></p>
-          <button type="button" id="shot-flipbook" class="pill shot-flipbook" hidden data-tip="Flipbook|Your shot as a little book: drag across the pages to riffle them, or press play. Print it from there.">&#127902; Flipbook</button>
-          <label class="shot-backdrop"><span>Backdrop</span><select id="scene-backdrop" aria-label="Backdrop" aria-describedby="backdrop-status"><option value="">No backdrop</option></select></label>
-          <div id="takes" class="takes" role="group" aria-label="Takes" hidden></div>
-          <div id="scene-fx" class="scene-fx" role="group" aria-label="Instant changes, no AI" hidden></div>
+          <p class="nudge-fine">AI suggests. Your hand draws. A kept spark stays with the asset.</p>
         </div>
         <p id="drawing-status" class="status studio-status" role="status" aria-live="polite"></p>
-        <span id="backdrop-status" class="status" role="status" aria-live="polite"></span>
-        <details id="ai-tools" data-online class="ai-tools" hidden>
-          <summary>&#10022; AI helpers</summary>
-          <form id="ai-bar" class="ai-bar" autocomplete="off">
-            <div class="ai-modes" role="radiogroup" aria-label="What should AI do?">
-              <button type="button" role="radio" data-mode="refine" aria-checked="false">&#10022; Refine</button>
-              <button type="button" role="radio" data-mode="sketch" aria-checked="true">Sketch<span class="long"> a layer</span></button>
-              <button type="button" role="radio" data-mode="fix" aria-checked="false">Fix a spot</button>
-              <button type="button" role="radio" data-mode="vary" aria-checked="false"><span class="long">Grow </span>variations</button>
-            </div>
-            <div class="ai-input">
-              <span class="ai-spark" aria-hidden="true">&#10022;</span>
-              <label class="sr-only" for="ai-prompt">Ask AI</label>
-              <input id="ai-prompt" maxlength="200" enterkeyhint="go" placeholder="Describe a starting point">
-              <button type="button" class="voice-button" data-voice-for="ai-prompt" aria-label="Speak to AI" hidden>&#127908;</button>
-              <button type="submit" id="ai-go" class="ai-go" aria-label="Ask AI">&#8594;</button>
-            </div>
-            <div class="examples ai-examples" id="ai-examples"></div>
-            <p id="ai-hint" class="ai-hint"></p>
-          </form>
-        </details>
-        <details class="advanced-tools" id="advanced-tools" hidden>
-        <summary>Layers, frames &amp; more</summary>
-        <div class="frames" id="frames">
-          <button type="button" id="frame-play" class="frame-play" aria-label="Play" data-tip="Play &middot; Space|Flip through your frames. Tap the canvas to stop." hidden>&#9654;</button>
-          <ol id="frame-list" class="frame-list" aria-label="Frames"></ol>
-          <button type="button" id="animate-open" hidden class="frame-add direct-open" data-tip="Direct it yourself|Pick who moves, add a backdrop or other assets, read the director's pitches, write your own direction, or use a free quick move.">&#127916; Direct&hellip;</button>
-          <button type="button" id="explain-open" class="frame-add explain-open" hidden data-tip="How it moves|Keyframes, in-betweens, and spacing: how this shot works, on your own drawing.">&#9670; How</button>
-          <button type="button" id="frame-add" class="frame-add" data-tip="New frame &middot; N|Copies this frame, like tracing on a lightbox. Change what moves. , and . step through frames.">+ Frame</button>
-          <span id="frame-tools" class="frame-tools" hidden>
-            <label class="onion" data-tip="Onion skin|The previous frame shows as a faint red ghost, so you can see the motion."><input type="checkbox" id="onion" checked> Onion</label>
-            <select id="fps" aria-label="Speed in frames per second" data-tip="Speed|Frames per second. 12 is classic hand-drawn animation."><option value="4">4 fps</option><option value="6">6 fps</option><option value="8">8 fps</option><option value="12" selected>12 fps</option><option value="24">24 fps</option></select>
-            <button type="button" id="frame-delete" class="icon-button" aria-label="Delete this frame" data-tip="Delete this frame|Undo brings it back.">&#128465;</button>
-          </span>
-        </div>
-        <div class="canvas-foot"><span>Finger, stylus, or mouse. Stylus pressure works.</span><span class="foot-actions"><button type="button" id="starters-open" class="link-button" data-tip="Starters|Beach, mountains, a character sheet, a bouncing ball... Skip the blank page.">&#10024; Starters</button><button type="button" id="breakdown-open" hidden class="link-button" data-tip="Breakdown|Take this canvas apart: frame by frame, layer by layer, asset by asset, and who made what.">&#128269; Breakdown</button><button type="button" id="download" class="link-button">Download PNG</button></span></div>
+        <details class="advanced-tools" id="advanced-tools">
+        <summary>Starters, breakdown &amp; export</summary>
+        <div class="canvas-foot"><span>Finger, stylus, or mouse. Stylus pressure works.</span><span class="foot-actions"><button type="button" id="starters-open" class="link-button" data-tip="Starters|Beach, mountains, a city, a character sheet... Skip the blank page.">&#10024; Starters</button><button type="button" id="breakdown-open" class="link-button" data-tip="Breakdown|Take this canvas apart: layer by layer, who made which strokes, and how it got here.">&#128269; Breakdown</button><button type="button" id="download" class="link-button" data-tip="Export &middot; Cmd/Ctrl+E|SVG, PSD, OpenRaster, PNG, or all of them: named layers for your animation software.">&#10515; Export&hellip;</button></span></div>
         </details>
       </div>
 
       <p class="offline-save" data-offline>&#9992; <b>Kept on this device.</b> No signal needed: your drawing survives a reload. It goes to your library when you&rsquo;re back online.</p>
       <details id="save-card" data-online class="save-card" open>
         <summary id="save-heading">Save to your library</summary>
-        <div class="kind-switch" role="radiogroup" aria-label="Save as" hidden>
-          <button type="button" role="radio" data-kind="asset" aria-checked="true">&#9670; Asset</button>
-          <button type="button" role="radio" data-kind="shot" aria-checked="false">&#127902; Shot</button>
-          <button type="button" role="radio" data-kind="idea" aria-checked="false" hidden>&#9998; Idea</button>
-        </div>
-        <p id="kind-hint" class="kind-hint"></p>
+        <p class="kind-hint">AI describes and tags it on save; Voyage embeds its picture and its words, so you can find it from any angle.</p>
         <form id="save-form">
-          <label for="title" id="title-label">Name</label><input id="title" maxlength="80" placeholder="Leave blank: AI names it">
-          <div class="kind-fields" data-for="asset">
+          <label for="title">Name</label><input id="title" maxlength="80" placeholder="Leave blank: AI names it">
+          <div class="type-field">
             <label for="asset-type">Type</label>
             <select id="asset-type"><option value="character">Character</option><option value="prop" selected>Prop</option><option value="environment">Backdrop</option><option value="fx">Effect</option><option value="other">Other</option></select>
           </div>
-          <div class="kind-fields" data-for="shot" hidden>
-            <details class="more-fields" hidden>
-              <summary>Scene details <span>(optional)</span></summary>
-            <div class="field-row">
-              <div><label for="shot-project">Project</label><input id="shot-project" maxlength="40" value="demo" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" title="Letters, numbers, _ . - (no spaces)"></div>
-              <div><label for="shot-sequence">Sequence</label><input id="shot-sequence" maxlength="40" placeholder="SQ010" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" title="Letters, numbers, _ . - (no spaces)"></div>
-            </div>
-            <div class="field-row">
-              <div><label for="shot-status">Status</label><select id="shot-status"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="review">In review</option><option value="approved">Approved</option></select></div>
-              <div><label for="shot-assignee">Artist</label><input id="shot-assignee" maxlength="60" placeholder="Who's on it?"></div>
-            </div>
-            </details>
-            <p id="shot-links" class="shot-links"></p>
-          </div>
+          <p id="placed-note" class="placed-note" hidden></p>
           <details class="more-fields">
             <summary>Description &amp; tags <span>(auto)</span></summary>
             <div class="tag-label"><label for="description">Description</label><button type="button" id="suggest-tags" class="link-button" data-tip="Write them now|AI looks at your drawing and writes a description and tags. Left blank, it writes them on save.">&#10022; Write them</button></div>
@@ -323,107 +251,75 @@
           </details>
           <button class="save-button" id="save" type="submit"><span id="save-label">Save asset</span></button>
           <button type="button" id="save-new" class="link-button save-new" hidden>Save as new instead</button>
-          <button type="button" id="share-open" class="pill share-open" hidden data-tip="Share|A public link anyone can watch: your scene as a looping GIF, with how it moves explained.">&#128279; Share this scene</button>
         </form>
-        <p class="fine-print" data-tip="Where your art goes|Saves go to MongoDB Atlas and Voyage AI (for search). AI sketches, fixes, and tags use Google Gemini. Only save what you're OK sharing with them.">Saved to MongoDB Atlas &middot; searched with Voyage AI &middot; drafts by Gemini</p>
+        <p class="fine-print" data-tip="Where your art goes|Saves go to MongoDB Atlas, and to Voyage AI to be embedded for search. AI sketches, fixes, refinements, and tags use Google Gemini. Only save what you're OK sharing with them.">Saved to MongoDB Atlas &middot; embedded by Voyage AI &middot; drafts by Gemini</p>
       </details>
     </section>
 
 
-    <dialog id="where-used" class="sheet asset-page" aria-labelledby="wu-title">
+    <dialog id="asset-page" class="sheet asset-page" aria-labelledby="ap-title">
       <div class="sheet-head">
-        <img id="wu-thumb" alt="">
-        <div><p class="eyebrow">&#9670; Asset</p><h2 id="wu-title">Asset</h2><p id="wu-sub" class="muted"></p>
-          <p id="wu-about" class="asset-page-about"></p>
-          <p id="wu-tags" class="asset-page-tags"></p>
+        <img id="ap-thumb" alt="">
+        <div><p class="eyebrow">&#9670; Asset</p><h2 id="ap-title">Asset</h2><p id="ap-sub" class="muted"></p>
+          <p id="ap-about" class="asset-page-about"></p>
+          <p id="ap-tags" class="asset-page-tags"></p>
           <p class="wu-head-actions">
-            <button type="button" id="wu-animate" class="mini primary-mini" data-tip="New shot|A fresh 10-second shot starring it, with the Path tool ready: drag it along a trail.">&#12336; New shot</button>
-            <button type="button" id="wu-edit" class="mini" data-tip="Edit|Opens it on the canvas. Saving makes a new version; shots using older ones get flagged.">&#9999;&#65039; Edit</button>
-            <button type="button" id="wu-refine" data-online class="mini ai-mini" data-tip="Refine with AI|Opens it with AI suggestions. Rough lines get cleaner; your pose and style stay. You keep or skip.">&#10022; Refine</button>
-            <button type="button" id="wu-place" class="mini" data-tip="Place|Drops it into the shot on your canvas, linked: it always knows where it&rsquo;s used.">&#9670; Place</button>
-            <button type="button" id="wu-vary" data-online class="mini ai-mini" data-tip="Variations|Plan lookalikes from it. AI edits its strokes; you keep and finish them.">&#10022; Variations</button>
-            <button type="button" id="wu-breakdown" class="mini" data-tip="Breakdown|Its layers, who made which strokes, and its full history.">&#128269; Breakdown</button>
+            <button type="button" id="ap-export" class="mini primary-mini" data-tip="Export|SVG, PSD, OpenRaster, PNG, or a ZIP of all of them: named layers for your animation software. Any version.">&#10515; Export</button>
+            <button type="button" id="ap-edit" class="mini" data-tip="Edit|Opens it on the canvas. Saving makes a new version; every version is kept.">&#9999;&#65039; Edit</button>
+            <button type="button" id="ap-refine" data-online class="mini ai-mini" data-tip="Refine with AI|Opens it and lets you pick a layer to clean up. AI plans the edits; code applies them to your strokes. You keep or skip.">&#10022; Refine</button>
+            <button type="button" id="ap-moment" data-online class="mini ai-mini" data-tip="Moment|Opens it and puts it into a scene or situation you describe. Its lines stay untouched.">&#127916; Moment</button>
+            <button type="button" id="ap-place" class="mini" data-tip="Place|Drops it onto your canvas as a layer that remembers this asset: build a line-up or a new asset from parts.">&#9670; Place</button>
+            <button type="button" id="ap-vary" data-online class="mini ai-mini" data-tip="Variations|Plan lookalikes from it. AI edits its strokes; you keep and finish them.">&#10022; Variations</button>
+            <button type="button" id="ap-breakdown" class="mini" data-tip="Breakdown|Its layers, who made which strokes, a stroke-by-stroke replay, and its full history.">&#128269; Breakdown</button>
           </p></div>
-        <button type="button" id="wu-close" class="close" aria-label="Close">&times;</button>
+        <button type="button" id="ap-close" class="close" aria-label="Close">&times;</button>
       </div>
-      <p id="wu-status-line" class="status" role="status" aria-live="polite"></p>
-
-      <section class="wu-group" aria-labelledby="wu-linked-title">
-        <div class="wu-group-head">
-          <h3 id="wu-linked-title">&#127902; Shots <span id="wu-linked-count"></span></h3>
-          <button type="button" id="wu-update-all" class="pill primary" hidden></button>
-        </div>
-        <form id="wu-search" class="asset-page-search" role="search" autocomplete="off">
-          <label class="sr-only" for="wu-q">Search its shots</label>
-          <input id="wu-q" type="search" maxlength="500" enterkeyhint="search" placeholder="Search its shots: &ldquo;on the beach&rdquo;, &ldquo;flying away&rdquo;&hellip;">
-          <button type="submit" class="search-go" aria-label="Search its shots">&#8594;</button>
-        </form>
-        <div id="wu-linked" class="wu-grid"></div>
+      <p id="ap-status" class="status" role="status" aria-live="polite"></p>
+      <section class="wu-group" aria-labelledby="ap-sparks-title">
+        <div class="wu-group-head"><h3 id="ap-sparks-title">&#128161; Sparks <span id="ap-sparks-count"></span></h3></div>
+        <p class="wu-explain">The AI help you kept while making it: the idea that started it, the references you drew from, the moments you put it in. Each one is a suggestion you chose; every line in the asset is still yours to change.</p>
+        <div id="ap-sparks" class="ap-sparks"></div>
       </section>
-
-      <details class="asset-page-more" id="wu-more">
-        <summary>More like it <small>look-alikes in other shots, its family, similar assets</small></summary>
-        <section class="wu-group" aria-labelledby="wu-similar-title">
-          <div class="wu-group-head"><h3 id="wu-similar-title">&#128064; Looks like it <span id="wu-similar-count"></span></h3></div>
-          <p class="wu-explain">Shots with something that looks like <b class="wu-name">it</b>, but isn't linked. Confirm one and it joins its shots.</p>
-          <div id="wu-similar" class="wu-grid"></div>
-        </section>
-        <section class="wu-group" aria-labelledby="wu-family-title">
-          <div class="wu-group-head"><h3 id="wu-family-title">&#127793; Family <span id="wu-family-count"></span></h3></div>
-          <div id="wu-family" class="wu-grid"></div>
-        </section>
-        <section class="wu-group" aria-labelledby="wu-assets-title">
-          <div class="wu-group-head"><h3 id="wu-assets-title">&#129516; Similar assets <span id="wu-assets-count"></span></h3></div>
-          <div id="wu-assets" class="wu-grid"></div>
-        </section>
-      </details>
+      <section class="wu-group" aria-labelledby="ap-similar-title">
+        <div class="wu-group-head"><h3 id="ap-similar-title">&#9678; Seen four ways <span id="ap-similar-count"></span></h3></div>
+        <p class="wu-explain">Its own Voyage vectors are the query, view for view: what <b>looks</b> like it, what <b>means</b> the same, what&rsquo;s <b>tagged</b> alike, and the <b>whole</b> of it. Opening this page costs no new embedding.</p>
+        <div id="ap-lenses" class="lenses" role="tablist" aria-label="Seen from which perspective"></div>
+        <div id="ap-similar" class="wu-grid"></div>
+      </section>
+      <section class="wu-group" aria-labelledby="ap-family-title">
+        <div class="wu-group-head"><h3 id="ap-family-title">&#127793; Family <span id="ap-family-count"></span></h3></div>
+        <div id="ap-family" class="wu-grid"></div>
+      </section>
+      <section class="wu-group" aria-labelledby="ap-versions-title">
+        <div class="wu-group-head"><h3 id="ap-versions-title">&#128200; Versions <span id="ap-versions-count"></span></h3></div>
+        <p class="wu-explain">Every save is kept, from the first doodle on, and any of them exports exactly as it was.</p>
+        <div id="ap-versions" class="evolution ap-versions"></div>
+      </section>
     </dialog>
 
-    <dialog id="flipbook" class="sheet flipbook-sheet" aria-labelledby="fb-title">
-      <div class="sheet-head"><div><p class="eyebrow">&#127902; Flipbook</p><h2 id="fb-title">Your shot</h2><p class="muted">Drag across the pages to riffle them, like your thumb on a real flipbook. Or press play.</p></div><button type="button" id="fb-close" class="close" aria-label="Close">&times;</button></div>
-      <div class="fb-stage">
-        <div id="fb-book" class="fb-book" role="img" aria-label="The flipbook: drag to flip the pages">
-          <canvas id="fb-under" class="fb-under"></canvas>
-          <canvas id="fb-page" class="fb-page"></canvas>
-          <span class="fb-thumb" aria-hidden="true">&#128070; drag</span>
-        </div>
-      </div>
-      <div class="fb-controls">
-        <button type="button" id="fb-play" class="pill primary">&#9654; Play</button>
-        <div class="fb-speed" role="radiogroup" aria-label="Flip speed">
-          <button type="button" role="radio" data-fps="5" aria-checked="false">Slow</button><button type="button" role="radio" data-fps="12" aria-checked="true">Normal</button><button type="button" role="radio" data-fps="24" aria-checked="false">Fast</button>
-        </div>
-        <label class="sr-only" for="fb-scrub">Page</label>
-        <input type="range" id="fb-scrub" min="0" max="1" value="0">
-        <span id="fb-count" class="fb-count">1 / 1</span>
-        <button type="button" id="fb-video" class="pill ghost" data-tip="Save a video|Every page, played at this speed, as a video file: ready to post or send. Made right here in your browser.">&#11015; Video</button>
-        <button type="button" id="fb-print" class="pill ghost" data-tip="Print it|Every page as a printable PDF, ten to a sheet: cut, stack, staple, flip. Saves the shot first if needed.">&#128424; Print</button>
-      </div>
-    </dialog>
-    <dialog id="share-sheet" class="sheet share-sheet" aria-labelledby="share-title">
-      <div class="sheet-head"><div><p class="eyebrow">&#128279; Share</p><h2 id="share-title">Show it off</h2><p class="muted">Anyone with the link can watch it and see how it moves. They can't edit it, or see the rest of your library.</p></div><button type="button" id="share-close" class="close" aria-label="Close">&times;</button></div>
-      <img id="share-gif" class="share-gif" alt="Your scene, animated" hidden>
-      <p id="share-status" class="muted" role="status" aria-live="polite"></p>
-      <div id="share-ready" class="share-ready" hidden>
-        <div class="share-link"><input id="share-url" readonly aria-label="Share link"><button type="button" id="share-copy" class="pill primary">Copy</button></div>
-        <div class="share-actions">
-          <button type="button" id="share-native" class="pill" hidden>&#8599; Share&hellip;</button>
-          <a id="share-download" class="pill" download>&#11015; GIF</a>
-          <a id="share-visit" class="pill" target="_blank" rel="noopener">Open page</a>
-          <button type="button" id="share-stop" class="link-button">Stop sharing</button>
-        </div>
-        <p class="fine-print">A snapshot of the saved scene. Edit and share again to update it; the link stays the same.</p>
-      </div>
+    <dialog id="patterns" class="sheet patterns-sheet" aria-labelledby="pt-title">
+      <div class="sheet-head"><div><p class="eyebrow">&#10022; Patterns</p><h2 id="pt-title">What Voyage notices in your library</h2>
+        <p class="muted">Every asset already has four Voyage vectors. Compared across your whole library, view against view, they point at opportunities: sets with gaps, shapes worth reusing, one idea drawn two ways. No new embeddings.</p></div>
+        <button type="button" id="pt-close" class="close" aria-label="Close">&times;</button></div>
+      <p id="pt-status" class="status" role="status" aria-live="polite"></p>
+      <div id="pt-body" class="pt-body"></div>
     </dialog>
 
-    <dialog id="explain-sheet" class="sheet explain-sheet" aria-labelledby="explain-title">
-      <div class="sheet-head"><div><p class="eyebrow">&#9670; How it moves</p><h2 id="explain-title">Animation, demystified</h2><p class="muted">No magic: a few poses, and the frames in between.</p></div><button type="button" id="explain-close" class="close" aria-label="Close">&times;</button></div>
-      <div id="explain-body" class="explain-body"></div>
-      <label class="explain-toggle"><input type="checkbox" id="explain-math" checked> Show keyframes and spacing on the canvas during previews</label>
+    <dialog id="export" class="sheet export-sheet" aria-labelledby="ex-title">
+      <div class="sheet-head"><div><p class="eyebrow">&#10515; Export</p><h2 id="ex-title">Take it into your animation software</h2><p id="ex-sub" class="muted"></p></div><button type="button" id="ex-close" class="close" aria-label="Close">&times;</button></div>
+      <div id="ex-formats" class="ex-formats" role="radiogroup" aria-label="Format"></div>
+      <div class="ex-options">
+        <label class="ex-option">Size <select id="ex-scale"><option value="1">1&times; &middot; 1000&times;650</option><option value="2" selected>2&times; &middot; 2000&times;1300</option><option value="4">4&times; &middot; 4000&times;2600</option></select></label>
+        <label class="ex-option" id="ex-version-row" hidden>Version <select id="ex-version"></select></label>
+        <label class="ex-option" id="ex-trim-row" hidden><input type="checkbox" id="ex-trim"> Trim to the ink</label>
+      </div>
+      <p class="wu-explain">Every layer keeps its name, order, visibility, and opacity, and every asset shares one 1000&times;650 canvas, so registration lines up. Erasers stay exact; AI strokes stay marked (<code>class="ai"</code> in SVG, <code>metadata.json</code> in the ZIP). No AI runs here.</p>
+      <div class="ex-actions"><button type="button" id="ex-go" class="pill primary">&#10515; Download</button></div>
+      <p id="ex-status" class="status" role="status" aria-live="polite"></p>
     </dialog>
 
     <dialog id="starters-sheet" class="sheet" aria-labelledby="starters-title">
-      <div class="sheet-head"><div><p class="eyebrow">&#10024; Starters</p><h2 id="starters-title">Skip the blank page</h2><p class="muted">Every starter is plain, editable layers with an empty &ldquo;Draw here&rdquo; on top.</p></div><button type="button" id="starters-close" class="close" aria-label="Close">&times;</button></div>
+      <div class="sheet-head"><div><p class="eyebrow">&#10024; Starters</p><h2 id="starters-title">Skip the blank page</h2><p class="muted">Every starter is plain, editable layers with an empty &ldquo;Draw here&rdquo; on top. Starter strokes are marked as kit, never as your hand.</p></div><button type="button" id="starters-close" class="close" aria-label="Close">&times;</button></div>
       <div id="starters-grid" class="starters-grid"></div>
     </dialog>
 
@@ -458,7 +354,7 @@
       <section id="var-results-step" class="var-step" hidden>
         <div class="var-results-head">
           <p class="var-step-title"><span class="step-dot">3</span> Keep the ones you like. Finish them by hand.</p>
-          <span class="var-actions"><button type="button" id="var-keep-all" class="pill" hidden>Keep all ready</button><button type="button" id="var-scene" class="pill primary" hidden></button></span>
+          <span class="var-actions"><button type="button" id="var-keep-all" class="pill" hidden>Keep all ready</button><button type="button" id="var-lineup" class="pill primary" hidden></button></span>
         </div>
         <div id="var-results" class="var-grid"></div>
       </section>
@@ -472,8 +368,7 @@
       </div>
       <div class="bd-top">
         <div class="bd-player">
-          <canvas id="bd-canvas" width="1000" height="650" aria-label="Frame preview"></canvas>
-          <div class="bd-player-bar"><button type="button" id="bd-play" class="pill" aria-label="Play frames">&#9654;</button><input type="range" id="bd-scrub" min="1" max="1" value="1" aria-label="Frame"><output id="bd-frame">1 / 1</output></div>
+          <canvas id="bd-canvas" width="1000" height="650" aria-label="The drawing"></canvas>
           <p id="bd-caption" class="bd-caption" aria-live="polite"></p>
         </div>
         <div class="bd-made">
@@ -483,24 +378,15 @@
           <p id="bd-origin" class="bd-origin" hidden></p>
           <details class="bd-behind">
             <summary>Behind the scenes <small>process replay &amp; art math</small></summary>
-            <div class="bd-replay-bar"><button type="button" id="bd-replay" class="pill primary" data-tip="Watch it being made|Replays this frame stroke by stroke, in the order it was drawn. AI strokes are called out.">&#9998; Watch it being made</button><button type="button" id="bd-export" class="pill" data-tip="Save replay|A short video of this drawing being made, stroke by stroke, with your hand share at the end. Proof of the hand, ready for a portfolio.">&#11015; Save replay</button></div>
+            <div class="bd-replay-bar"><button type="button" id="bd-replay" class="pill primary" data-tip="Watch it being made|Replays it stroke by stroke, in the order it was drawn. AI strokes are called out.">&#9998; Watch it being made</button><button type="button" id="bd-export" class="pill" data-tip="Save replay|A short video of this drawing being made, stroke by stroke, with your hand share at the end. Proof of the hand, ready for a portfolio.">&#11015; Save replay</button></div>
             <div id="bd-math" class="art-math"></div>
           </details>
         </div>
       </div>
-      <section class="wu-group" id="bd-motion-group" hidden>
-        <div class="wu-group-head"><h3>&#127916; How it moves</h3><button type="button" id="bd-motion-explain" class="pill">&#9670; Explain</button></div>
-        <p id="bd-motion-line" class="wu-explain"></p>
-        <ol id="bd-motion" class="beats"></ol>
-      </section>
       <section class="wu-group">
-        <div class="wu-group-head"><h3>&#127902; Frame by frame, layer by layer</h3></div>
-        <p class="wu-explain">Like an animator's exposure sheet: each row is a layer, each column a frame. &#9670; = placed asset, &#10022; = has AI strokes.</p>
-        <div class="xsheet-wrap"><table id="bd-xsheet" class="xsheet"></table></div>
-      </section>
-      <section class="wu-group" id="bd-assets-group">
-        <div class="wu-group-head"><h3>&#9670; Asset by asset</h3></div>
-        <div id="bd-assets" class="bd-assets"></div>
+        <div class="wu-group-head"><h3>&#9636; Layer by layer</h3></div>
+        <p class="wu-explain">The layers every export keeps, top of the stack first. &#9670; = placed asset, &#10022; = has AI strokes.</p>
+        <div id="bd-layers" class="bd-layers"></div>
       </section>
       <section class="wu-group" id="bd-evolution-group" hidden>
         <div class="wu-group-head"><h3>&#128200; Evolution</h3></div>
@@ -509,7 +395,7 @@
       </section>
       <section class="wu-group">
         <div class="wu-group-head"><h3>&#128220; How it got here</h3></div>
-        <p class="wu-explain">The audit trail: every AI suggestion you took or skipped, placements, frames, versions, and status changes.</p>
+        <p class="wu-explain">The audit trail: every AI suggestion you took or skipped, placements, exports, and versions.</p>
         <ol id="bd-history" class="timeline"></ol>
       </section>
     </dialog>
@@ -521,12 +407,12 @@
       <div class="gate-layout">
         <section class="gate-story" aria-labelledby="gate-title">
           <div class="gate-brand"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M14 4C14 4 6 14 6 19.5a8 8 0 0 0 16 0C22 14 14 4 14 4z"/><path class="brand-spark" d="M25 3l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3z"/></svg><span class="wordmark">inkling</span></div>
-        <h2 id="gate-title">Keep the pencil. <span>Hand AI the <i class="nb">in-betweens.</i></span></h2>
-        <p class="gate-promise">Prompting isn&rsquo;t drawing. Directing is.</p>
+        <h2 id="gate-title">Your pencil makes the art. <span>AI sparks it. <i class="nb">Voyage finds the patterns.</i></span></h2>
+        <p class="gate-promise">AI to inspire you, never to replace you.</p>
         <ul class="gate-perks">
-          <li><b>&#127902;</b><span>Flipbooks of <b>your exact strokes</b>, posed, never redrawn</span></li>
-          <li><b>&#9997;</b><span><b>Every stroke has an author.</b> Nothing lands without your yes</span></li>
-          <li><b>&#9678;</b><span>Find your art by <b>sketch, words, or voice</b>, in your private library</span></li>
+          <li><b>&#128161;</b><span><b>Stuck?</b> A spark, a reference in <b>your</b> style, a moment to stage it in. You draw.</span></li>
+          <li><b>&#9678;</b><span>Find and browse assets by <b>look, meaning, or a doodle</b>; see the patterns you&rsquo;d miss</span></li>
+          <li><b>&#10515;</b><span>Export <b>layered SVG, PSD, OpenRaster</b> to Animate, Harmony, OpenToonz, Krita</span></li>
         </ul>
         <p class="gate-fine">Accounts by m-stash &middot; drawings in MongoDB Atlas &middot; search by Voyage AI</p>
         </section>
@@ -556,7 +442,7 @@
         <button type="button" id="welcome-demo" class="welcome-choice primary">
           <span class="welcome-icon" aria-hidden="true">&#129418;</span>
           <b>Start with the demo library</b>
-          <span>Try a private collection of art and scenes. Change anything.</span>
+          <span>A private copy of a small library (a fox in three versions, rockets, backdrops). Search it, change it, export it.</span>
         </button>
         <button type="button" id="welcome-fresh" class="welcome-choice">
           <span class="welcome-icon" aria-hidden="true">&#9999;&#65039;</span>
@@ -568,55 +454,51 @@
     </dialog>
 
     <dialog id="help" class="sheet" aria-labelledby="help-title">
-      <div class="sheet-head"><div><p class="eyebrow">How Inkling keeps you in control</p><h2 id="help-title">You draw. AI assists. You decide.</h2><p class="muted">Every AI step is a draft: compare it, keep it, or toss it. Your lines are never the price of admission.</p></div><button type="button" id="help-close" class="close" aria-label="Close">&times;</button></div>
+      <div class="sheet-head"><div><p class="eyebrow">How Inkling keeps you in control</p><h2 id="help-title">You draw. AI assists. You decide.</h2><p class="muted">Every AI step is a draft: compare it, keep it, or toss it. Your lines are never the price of admission, and everything you make is findable and exportable.</p></div><button type="button" id="help-close" class="close" aria-label="Close">&times;</button></div>
       <ol class="help-flow">
-        <li><b>&#9999;&#65039; Make an asset</b><span>Draw it rough, bring in a picture, or &#10022; Generate one. &#10022; Refine cleans up what you pick; &#129460; Rig finds its legs and tail. Save: AI names and tags it.</span></li>
-        <li><b>&#12336; Make a shot</b><span>Your asset starts moving on its own, ten seconds, legs and all. Drag your finger to give it a new path; switch Walk &middot; Hop &middot; Glide &middot; Fly.</span></li>
-        <li><b>&#127902; Flip the flipbook</b><span>Your shot as a little book: drag across the pages to riffle them. Print it, or share a looping link.</span></li>
-        <li><b>&#9678; Find it again</b><span>Search your assets by words or a doodle. Each asset lists every shot it&rsquo;s in.</span></li>
+        <li><b>&#9999;&#65039; Make an asset</b><span>Draw it, or trace a picture. When you want a hand: &#128161; Spark an idea, &#9995; a Reference in your style, &#127916; a Moment to see it in a scene, &#10022; Refine to clean up. Save: AI names, describes, and tags it.</span></li>
+        <li><b>&#9678; Find it, browse it</b><span>Voyage AI embeds every asset four ways. Search by words, a doodle, a photo, or another asset; switch perspectives to see what each finds. &#10022; Patterns shows what you&rsquo;d miss.</span></li>
+        <li><b>&#10515; Export it</b><span>Layered SVG, PSD, OpenRaster, or transparent PNG, or a ZIP of all of them. Named layers for Animate, Harmony, OpenToonz, Krita, Photoshop.</span></li>
       </ol>
       <h3 class="help-sub flow-keys">Stay in flow</h3>
       <dl class="shortcuts">
         <div><dt><kbd>B</kbd> <kbd>E</kbd> <kbd>V</kbd> <kbd>K</kbd></dt><dd>Pen, eraser, move, stamp brush</dd></div>
+        <div><dt><kbd>L</kbd> <kbd>U</kbd> <kbd>O</kbd></dt><dd>Line, rectangle, ellipse</dd></div>
+        <div><dt><kbd>I</kbd> <kbd>H</kbd> <kbd>M</kbd> <kbd>R</kbd></dt><dd>&#128161; Spark, &#9995; Reference, &#127916; Moment, &#10022; Refine</dd></div>
+        <div><dt><kbd>&#8984;S</kbd></dt><dd>Save, from anywhere</dd></div>
         <div><dt><kbd>1</kbd>&ndash;<kbd>7</kbd></dt><dd>Ink colors</dd></div>
         <div><dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Brush (and stamp) size</dd></div>
         <div><dt><kbd>&#8984;C</kbd> <kbd>&#8984;V</kbd> <kbd>&#8984;D</kbd></dt><dd>Copy, paste, duplicate a layer</dd></div>
         <div><dt><kbd>&#8984;Z</kbd> <kbd>&#8679;&#8984;Z</kbd></dt><dd>Undo, redo</dd></div>
         <div><dt><kbd>F</kbd></dt><dd>Focus: full-screen paper</dd></div>
-        <div><dt><kbd>T</kbd></dt><dd>Path: drag a layer along a trail</dd></div>
-        <div><dt><kbd>A</kbd></dt><dd>Flipbook it</dd></div>
-        <div><dt><kbd>L</kbd></dt><dd>Open the Lab (your strokes as code)</dd></div>
-        <div><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd> <kbd>&#9166;</kbd> <kbd>Esc</kbd></dt><dd>Flip takes, keep one, discard</dd></div>
+        <div><dt><kbd>&#8984;K</kbd> <kbd>/</kbd></dt><dd>Search your assets</dd></div>
+        <div><dt><kbd>&#8984;E</kbd></dt><dd>Export</dd></div>
+        <div><dt><kbd>&#9166;</kbd> <kbd>Esc</kbd></dt><dd>Keep or skip an AI draft</dd></div>
         <div><dt><kbd>?</kbd></dt><dd>This page</dd></div>
       </dl>
       <details class="more-fields">
       <summary>More studio tools</summary>
       <dl class="glossary">
-        <div><dt>&#9670; Asset</dt><dd>A rubber stamp. Draw once, use anywhere.</dd></div>
+        <div><dt>&#9670; Asset</dt><dd>A character, prop, or backdrop: versioned, searchable four ways, exportable.</dd></div>
+        <div><dt>&#9636; Layer</dt><dd>Tracing paper. Draw on one without touching the rest. Exports keep every layer, named.</dd></div>
+        <div><dt>&#128161; Spark</dt><dd>Artist&rsquo;s block? One thing to draw, fitted to your canvas and your library (or to a pattern Voyage found). You draw it; a blue-pencil start is optional.</dd></div>
+        <div><dt>&#9995; Reference</dt><dd>&ldquo;A left fist&rdquo;, &ldquo;the paw from behind&rdquo;: AI draws just that part in your layer&rsquo;s style, beside your work, as its own layer to look at, trace, or delete.</dd></div>
+        <div><dt>&#127916; Moment</dt><dd>Your drawing in a scene or situation. Your lines are pasted back untouched; the backdrop becomes its own bottom layer, and the color picture is kept with the asset.</dd></div>
+        <div><dt>&#10022; Refine</dt><dd>Pick a layer and, if you like, say how. AI chooses the edits (round this, straighten that, smooth those); code applies them to your own strokes.</dd></div>
+        <div><dt>&#10514; Bring in</dt><dd>Drop a PSD (Photoshop, Procreate, Clip Studio), OpenRaster (Krita, GIMP), or PNG anywhere. Every layer comes in exactly as painted, as an asset: named, tagged, searchable four ways. Drop the same file again for its next version; what you drew here stays on top.</dd></div>
+        <div><dt>&#10022; AI rail</dt><dd>On wide screens, AI opens beside the paper, never over it. A dot on each AI tool: working, or a result waiting.</dd></div>
+        <div><dt>&#128161; Sparks shelf</dt><dd>On every asset&rsquo;s page: the ideas, references, and moments you kept while making it.</dd></div>
+        <div><dt>&#10022; Patterns</dt><dd>What Voyage notices across your library: twins, look-alikes that mean different things, one idea drawn two ways, themes with gaps. No new embeddings.</dd></div>
+        <div><dt>&#127793; Variations</dt><dd>One asset in, lookalikes out (from its page). AI edits your strokes; you keep and finish. Each stays linked to its original.</dd></div>
+        <div><dt>&#9678; Perspectives</dt><dd>Every asset has four Voyage vectors: <b>whole</b> (picture and words together), <b>looks like</b> (the picture), <b>means</b> (its words), <b>tagged</b> (its tags). One query, ranked by each, then blended.</dd></div>
+        <div><dt>&#9678; Similar</dt><dd>An asset&rsquo;s own vectors as the query: look-alikes and kin, with no new embedding.</dd></div>
+        <div><dt>&#10515; Export</dt><dd>SVG (vector layers), PSD (layered raster), OpenRaster, PNG, or a ZIP with all of them, a PNG per layer, the native strokes, and the authorship trail.</dd></div>
         <div><dt>&#128396; Stamp brush</dt><dd>Any layer or asset becomes a brush. Your art, multiplied. No AI involved.</dd></div>
         <div><dt>&#9997; Your hand</dt><dd>The meter on the canvas: how much is yours vs. AI drafts you accepted.</dd></div>
-        <div><dt>&#127902; Shot</dt><dd>One shot of your film, at least 10 seconds. It shows up on the page of every asset in it.</dd></div>
-        <div><dt>&#12336; Path</dt><dd>Drag a layer along a trail with your finger: the trail becomes its keyframes. Steady or at your pace; it can turn with the trail.</dd></div>
-        <div><dt>&#9636; Layer</dt><dd>Tracing paper. Draw on one without touching the rest.</dd></div>
-        <div><dt>&#9670; Asset page</dt><dd>Tap any asset: its AI description and tags, and every shot it stars in, searchable.</dd></div>
-        <div><dt>&#128064; More like it</dt><dd>On an asset&rsquo;s page: shots and drawings that look like it, even ones never linked to it.</dd></div>
-        <div><dt>&#129516; Similar assets</dt><dd>Near-duplicates in your library.</dd></div>
-        <div><dt>&#127902; Flipbook</dt><dd>Your shot as a little book: drag across the pages to riffle them, or press play. Print it as cut-and-staple pages.</dd></div>
-        <div><dt>&#129460; Rig</dt><dd>AI finds the legs, arms, tail, wings, and head, and where each one swings. You watch them move, and redo it if it&rsquo;s off.</dd></div>
-        <div><dt>&#9636; All frames</dt><dd>In an animation, hide, move, resize, add, or delete a layer once: every frame follows.</dd></div>
-        <div><dt>&#10022; Refine</dt><dd>Pick what to clean up and, if you like, say how. AI chooses the edits (round this, straighten that, smooth those); code applies them to your own strokes, in every frame.</dd></div>
-        <div><dt>&#10216;/&#10217; Lab</dt><dd>Your strokes as numbers: p5.js code and AI-written sketches you can read. Bake it back to frames.</dd></div>
-        <div><dt>&#9997; Sign it</dt><dd>Lines the code only moved are still yours: sign them at bake time and they count as your hand.</dd></div>
-        <div><dt>&#9678; Similar code</dt><dd>Voyage embeds every animation&rsquo;s code. Find scenes that move alike, and remix them.</dd></div>
-        <div><dt>&#9992;&#65039; Offline</dt><dd>Install it, then draw in airplane mode. Your drawing is kept on this device; AI and search wait for the signal.</dd></div>
-        <div><dt>&#10052;&#65039; Effects</dt><dd>Snow, rain, sparkles, confetti, bubbles: tiny strokes drawn by code. Free, instant, no AI.</dd></div>
-        <div><dt>&#9312; Takes</dt><dd>Every path or gait you try, side by side. Flip back, hold to compare. Nothing is final until you keep it.</dd></div>
-        <div><dt>&#10022; Variations</dt><dd>One asset in, lookalikes out. AI edits your strokes; you keep and finish.</dd></div>
         <div><dt>&#9998; Process</dt><dd>Every stroke keeps its order and time. Replay any drawing, or save the replay as a video.</dd></div>
         <div><dt>&#128221; Audit trail</dt><dd>Every AI step you took or skipped, saved with the asset. Nothing is a black box.</dd></div>
-        <div><dt>&#127902; Frames</dt><dd>A flipbook. Each new frame copies the last; change only what moves.</dd></div>
-        <div><dt>&#128269; Find</dt><dd>Search your assets by words or a sketch. Each one is described and tagged by AI on save.</dd></div>
-        <div><dt>&#128269; Breakdown</dt><dd>Take a scene apart: frames, layers, assets, and who made what.</dd></div>
+        <div><dt>&#128269; Breakdown</dt><dd>Take a drawing apart: layers, who made which strokes, versions, and history.</dd></div>
+        <div><dt>&#9992;&#65039; Offline</dt><dd>Install it, then draw in airplane mode. Your drawing is kept on this device; AI, search, and layered exports wait for the signal.</dd></div>
       </dl>
       </details>
       <div class="help-foot"><button type="button" id="help-hood" class="pill primary">&#9881; Under the hood</button><button type="button" id="help-demo" class="pill">See an example</button></div>
@@ -628,35 +510,37 @@
         <label class="sr-only" for="finder-q">Search your assets</label>
         <input id="finder-q" type="search" enterkeyhint="search" placeholder="Search your assets: &ldquo;a cute animal&rdquo;, &ldquo;something flying&rdquo;&hellip;">
         <button type="button" class="voice-button" data-voice-for="finder-q" aria-label="Speak a search" hidden>&#127908;</button>
-        <button type="button" id="finder-sketch" class="finder-sketch" data-tip="Search with my drawing|What's on the canvas becomes the search.">&#9999;&#65039;<span> My drawing</span></button>
+        <button type="button" id="finder-sketch" class="finder-sketch" data-tip="Search with my drawing|What's on the canvas becomes the search, with any words you typed.">&#9999;&#65039;<span> My drawing</span></button>
         <button type="button" id="finder-close" class="finder-close" aria-label="Close search">Esc</button>
       </form>
       <p id="finder-status" class="finder-status" role="status" aria-live="polite"></p>
       <div id="finder-body" class="finder-body"></div>
-      <p class="finder-foot"><span>&#8593;&#8595; to move &middot; Enter to use &middot; Esc to close</span><span>Voyage AI maps words and drawings to meaning; MongoDB Atlas finds the nearest.</span></p>
+      <p class="finder-foot"><span>&#8593;&#8595; to move &middot; Enter to use &middot; Esc to close</span><span>One Voyage embedding, four Atlas vector searches (whole, look, meaning, tags), blended.</span></p>
     </dialog>
 
     <dialog id="hood" class="sheet hood" aria-labelledby="hood-title">
-      <div class="sheet-head"><div><p class="eyebrow">Under the hood</p><h2 id="hood-title">Every stroke has an author.</h2><p class="muted">AI as studio scaffolding, not a slot machine. Here is every moving part, in plain words.</p></div><button type="button" id="hood-close" class="close" aria-label="Close">&times;</button></div>
+      <div class="sheet-head"><div><p class="eyebrow">Under the hood</p><h2 id="hood-title">Every layer owns its job.</h2><p class="muted">Inkling does one thing: the asset. Each part does its own job and stops at its edge, so nothing upstream decides how you draw. Here is every moving part, in plain words.</p></div><button type="button" id="hood-close" class="close" aria-label="Close">&times;</button></div>
 
       <ol class="hood-flow" aria-label="How a drawing travels">
         <li style="--i:0"><span>&#9999;&#65039;</span><b>You draw</b><small>pressure, order, timing</small></li>
         <li style="--i:1"><span>&#123;&#125;</span><b>Strokes</b><small>lines, not pixels</small></li>
-        <li style="--i:2"><span>&#129517;</span><b>Voyage AI</b><small>a map of meaning</small></li>
+        <li style="--i:2"><span>&#129517;</span><b>Voyage AI</b><small>four views of meaning</small></li>
         <li style="--i:3"><span>&#127811;</span><b>MongoDB Atlas</b><small>your private shelf</small></li>
-        <li style="--i:4"><span>&#9678;</span><b>Find similar</b><small>in milliseconds</small></li>
+        <li style="--i:4"><span>&#10515;</span><b>Your software</b><small>SVG, PSD, ORA, PNG</small></li>
       </ol>
 
       <ol class="hood-rules">
-        <li id="rule-motion"><b>&#127902; Choreography, not replacement</b><span>Gemini picks a few poses. Plain math moves your actual strokes between them. Your line never goes through a filter, so it never flickers or drifts off-model.</span></li>
-        <li id="rule-author"><b>&#9997; Every stroke has an author</b><span>AI drafts stay blue-pencil previews until you say yes, and stay marked after. When code moves your lines, you sign them back as yours (or keep them marked as code). The meter shows how much is your hand.</span></li>
-        <li id="rule-memory"><b>&#9678; Your sketchbook, remembered</b><span>Draw a rough shape, type a few words, or paste a sketch&rsquo;s code to find matching work. Voyage AI maps meaning (pictures, words, and code alike); Atlas searches only your library.</span></li>
+        <li><b>&#9999;&#65039; You make the art</b><span>Here, or in your own tools: a PSD or OpenRaster file comes in layer for layer, its pixels exactly as painted. Every stroke is your hand, or your yes. AI strokes stay marked forever: on the canvas meter, in the Breakdown, in every export.</span></li>
+        <li id="rule-tool"><b>&#10022; Gemini suggests</b><span>AI sparks ideas, draws references to look at, and stages moments; it never draws your asset for you. Refine asks Gemini for a plan (&ldquo;S3 is a circle, smooth S1&rdquo;) and the studio&rsquo;s own geometry applies it to your strokes. Nothing lands without your yes.</span></li>
+        <li id="rule-memory"><b>&#9678; Voyage AI remembers</b><span>Every asset is embedded four ways by Voyage AI. Search by words, a doodle, or a photo, and see what each perspective finds. Compared across your library, the same vectors show patterns: what&rsquo;s missing, what rhymes, what drifted.</span></li>
+        <li><b>&#9670; MongoDB Atlas keeps it</b><span>One asset, one document: what&rsquo;s read together is stored together. Every query carries your account, so one artist&rsquo;s search can never see another&rsquo;s art.</span></li>
+        <li><b>&#10515; Your animation software animates</b><span>Inkling doesn&rsquo;t try to be your timeline. It masters the asset and hands it off clean: named layers, one shared canvas, the authorship trail.</span></li>
       </ol>
 
       <section class="hood-card hood-strokes">
         <div>
           <h3>&#9999;&#65039; Your drawing is data, not a photo</h3>
-          <p>Every line is saved as the path your hand took: where it went, how hard you pressed, and in what order. That is why Inkling can replay your process, copy and paste, turn art into a brush, and pose your own strokes into a flipbook. It is all math on <b>your</b> lines.</p>
+          <p>Every line is saved as the path your hand took: where it went, how hard you pressed, and in what order. That is why Inkling can replay your process, apply AI&rsquo;s edit plan exactly, turn art into a brush, and export clean vector layers. It is all math on <b>your</b> lines.</p>
         </div>
         <div class="hood-live">
           <p class="hood-live-head">Your canvas, right now</p>
@@ -667,14 +551,22 @@
 
       <section class="hood-card">
         <div>
-          <h3>&#129517; Voyage AI: a map of meaning</h3>
-          <p>Voyage&rsquo;s multimodal model (<code>voyage-multimodal-3.5</code>) turns a picture <i>or</i> a sentence into a list of numbers: coordinates on one shared map. Things that look or mean alike land close together, so your fox doodle and the words &ldquo;a cute animal&rdquo; are neighbors. That is how <b>Find similar</b> works without you ever tagging anything. Code gets coordinates too: every animation&rsquo;s p5.js sketch is embedded, so <b>&#9678; Similar code</b> in the Lab finds scenes that move alike, and you can remix them.</p>
-          <p class="hood-fine">Saving or searching sends that drawing or text to Voyage to compute its coordinates.</p>
+          <h3>&#129517; Voyage AI: one map, four views</h3>
+          <p>Voyage&rsquo;s multimodal model (<code>voyage-multimodal-3.5</code>) turns pictures <i>and</i> words into coordinates on one shared map, so your fox doodle and &ldquo;a sly woodland animal&rdquo; land close together. When you save an asset, it&rsquo;s embedded <b>four ways</b>:</p>
+          <ul class="hood-jobs">
+            <li><b>&#9680; Whole</b>: its picture and its words, embedded together as one interleaved input.</li>
+            <li><b>&#128065; Looks like</b>: the picture alone (shape, line, color).</li>
+            <li><b>&#128172; Means</b>: its name, type, and description alone.</li>
+            <li><b># Tagged</b>: its tags alone.</li>
+          </ul>
+          <p>A search is embedded <b>once</b> (words, a sketch, a picture, or a mix) and ranked by every view; <b>Blended</b> fuses the four rankings, so what several perspectives agree on rises. &ldquo;Similar&rdquo; reuses an asset&rsquo;s own four vectors: no new embedding at all.</p>
+          <p><b>&#10022; Patterns</b> compares those stored vectors across your whole library, view against view: two assets that <b>look</b> alike but <b>mean</b> different things (a silhouette worth reusing), two that mean the same but look different (one idea drawn two ways), near-twins, and themes missing a character, prop, or backdrop. Each one can seed a &#128161; Spark.</p>
+          <p class="hood-fine">Saving or searching sends that drawing, picture, or text to Voyage to compute its coordinates.</p>
         </div>
-        <svg class="hood-map" viewBox="0 0 260 170" role="img" aria-label="An illustration: a fox doodle, the words a cute animal, and a cat sketch sit close together; a rocket sits far away.">
+        <svg class="hood-map" viewBox="0 0 260 170" role="img" aria-label="An illustration: a fox doodle, the words a sly woodland animal, and a cat sketch sit close together; a rocket sits far away.">
           <circle class="ring" cx="92" cy="78" r="52"/>
           <g class="dot" style="--i:0"><circle cx="78" cy="64" r="7"/><text x="90" y="60">your fox doodle</text></g>
-          <g class="dot" style="--i:1"><circle cx="70" cy="98" r="7"/><text x="82" y="102">&ldquo;a cute animal&rdquo;</text></g>
+          <g class="dot" style="--i:1"><circle cx="70" cy="98" r="7"/><text x="82" y="102">&ldquo;a sly animal&rdquo;</text></g>
           <g class="dot" style="--i:2"><circle cx="112" cy="84" r="7"/><text x="124" y="88">cat sketch</text></g>
           <g class="dot far" style="--i:3"><circle cx="214" cy="144" r="7"/><text x="160" y="132">rocket</text></g>
         </svg>
@@ -683,12 +575,13 @@
       <section class="hood-card">
         <div>
           <h3>&#127811; MongoDB Atlas: your private shelf</h3>
-          <p>Every drawing, version, flipbook frame, and its coordinates live together in one database. <b>Atlas Vector Search</b> finds the nearest neighbors on the map, filtered to <b>your</b> library only, so one artist&rsquo;s search can never see another&rsquo;s art. Ask for &ldquo;something that flies&rdquo; and it finds the bird you never called a bird.</p>
+          <p><b>One native shape.</b> An asset is one document: its layers and strokes (pressure, order, who made each), its four Voyage vectors, its art math, history, lineage, and the shelf of sparks you kept. What the asset page reads together is stored together. Only what you open on demand lives beside it: earlier versions, and the sparks&rsquo; pictures.</p>
+          <p><b>Atlas Vector Search</b> finds the nearest neighbors in each view, filtered to <b>your</b> library (and, if you like, by type, color, or how much was drawn by hand) <i>before</i> ranking, so one artist&rsquo;s search can never see another&rsquo;s art.</p>
         </div>
         <ul class="hood-points">
           <li>&#128274; Private to your account</li>
-          <li>&#9201; Versions and history kept</li>
-          <li>&#127902; Search single frames, not just files</li>
+          <li>&#9201; Every version kept, and exportable</li>
+          <li>&#9678; Four vector paths per asset, one index</li>
         </ul>
       </section>
 
@@ -697,79 +590,27 @@
           <h3>&#10022; Gemini: an assistant you call on</h3>
           <p>Google&rsquo;s Gemini helps when you call on it, and every job is visible:</p>
           <ul class="hood-jobs">
-            <li><b>Tags</b> your saves so search just works (skip it by adding your own).</li>
-            <li><b>Sparks</b>: a blue-pencil sketch to trace, a fix for a stuck spot, a refinement. Drafts you keep or skip, marked as AI forever.</li>
-            <li><b>Flipbooks</b>: picks a few key poses for the layers you aim at. Plain math fills the frames in between, and the whole animation is saved as a short p5.js sketch: frame 1 plus that code reproduces every frame. Your strokes are never redrawn, and effects like snow or rain are code, not AI.</li>
-            <li><b>Lab sketches</b>: writes readable p5.js (Processing for the web) that moves your strokes. It runs sandboxed in your browser with no network, and you can edit every line.</li>
+            <li><b>Describes and tags</b> your saves, so the meaning and tags views have words to embed (yours always win).</li>
+            <li><b>Refine</b>: a plan of edits on your strokes, which the studio&rsquo;s code applies. A preview you keep or skip.</li>
+            <li><b>&#128161; Spark</b>: one idea to draw, fitted to your canvas and library; a blue-pencil start if you ask.</li>
+            <li><b>&#9995; Reference</b>: a part you need, drawn in your layer&rsquo;s style, traced into its own layer. <b>&#127916; Moment</b>: your drawing in a scene, your lines pasted back untouched.</li>
+            <li><b>Variations</b>: lookalikes made by editing your strokes, each linked to its original.</li>
           </ul>
         </div>
       </section>
 
       <section class="hood-card hood-yours">
-        <h3>&#9997; What always stays yours</h3>
+        <h3>&#10515; Into the software you already use</h3>
         <ul class="hood-points">
-          <li>Nothing AI draws lands on your canvas without your yes.</li>
-          <li>Every stroke remembers who made it; the meter on the canvas shows the split.</li>
-          <li><b>Breakdown</b> replays any drawing, stroke by stroke.</li>
-          <li>Stamping and copy-paste reuse your own lines with no AI at all; flipbooks pose your own lines too.</li>
+          <li><b>SVG</b>: vector layers for Adobe Animate, Toon Boom Harmony, OpenToonz, Illustrator, Inkscape.</li>
+          <li><b>PSD</b>: layered raster for Photoshop, Harmony, Animate, TVPaint, Clip Studio Paint, Krita.</li>
+          <li><b>OpenRaster</b> for Krita, GIMP, MyPaint; transparent <b>PNG</b> for everything else.</li>
+          <li>Named layers, one shared canvas size, and the authorship trail in <code>metadata.json</code>.</li>
         </ul>
       </section>
     </dialog>
 
-    <dialog id="lab" class="lab" aria-labelledby="lab-title">
-      <div class="lab-stage">
-        <iframe id="lab-frame" class="lab-frame" title="Your sketch, running" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-        <p id="lab-hint" class="lab-hint"></p>
-        <button type="button" id="lab-error" class="lab-error" hidden></button>
-      </div>
-      <section class="lab-panel" aria-label="Lab">
-        <div class="lab-head">
-          <div><p class="eyebrow">&#10216;/&#10217; Lab</p><h2 id="lab-title">Your strokes, as numbers.</h2><p class="muted">Code moves them. AI can write it. You can read every line.</p></div>
-          <button type="button" id="lab-close" class="close" aria-label="Close the Lab">&times;</button>
-        </div>
-        <div id="lab-presets" class="lab-presets" role="group" aria-label="Start from a sketch"></div>
-        <form id="lab-ask" class="lab-ask" data-online autocomplete="off">
-          <span aria-hidden="true">&#10022;</span>
-          <label class="sr-only" for="lab-prompt">Ask AI to write the code</label>
-          <input id="lab-prompt" maxlength="400" enterkeyhint="go" placeholder="Make my lines spiral into a galaxy">
-          <button type="submit" id="lab-go">Write it</button>
-        </form>
-        <div id="lab-takes" class="takes lab-takes" role="group" aria-label="Sketch takes" hidden></div>
-        <p id="lab-note" class="lab-note" aria-live="polite"></p>
-        <div class="lab-code-wrap">
-          <div class="lab-code-head"><span>sketch.js</span><small id="lab-lines"></small></div>
-          <textarea id="lab-code" class="lab-code" maxlength="12000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Sketch code"></textarea>
-        </div>
-        <div class="lab-actions">
-          <button type="button" id="lab-run" class="lab-run" data-tip="Run &middot; Cmd/Ctrl+Enter|Your edits become a new take. Runs in a sandbox with no network.">&#9654; Run</button>
-          <label class="lab-frames"><span class="sr-only">Frames to bake</span><select id="lab-frames"><option value="24">24 frames &middot; 3 s</option><option value="48" selected>48 frames &middot; 6 s</option><option value="80">80 frames &middot; 10 s</option></select></label>
-          <button type="button" id="lab-similar" class="lab-run" data-online data-tip="Similar code|MongoDB Atlas embeds this sketch with a Voyage code model (Automated Embedding) and finds the scenes in your library whose code is nearest. Remix any of them.">&#9678; Similar code</button>
-          <button type="button" id="lab-bake" class="lab-bake" data-tip="Bake to frames|Every frame of the loop becomes editable strokes in a flipbook. Undo brings your drawing back.">&#10515; Bake to frames</button>
-        </div>
-        <section id="lab-sign" class="lab-sign" aria-live="polite" hidden>
-          <h3>&#9997; Still yours?</h3>
-          <p id="lab-sign-text"></p>
-          <div class="lab-sign-actions">
-            <button type="button" id="lab-sign-yes" class="lab-bake">&#9997; Yes, these are my lines</button>
-            <button type="button" id="lab-sign-code" class="lab-run">&#10216;/&#10217; Mark them as code</button>
-            <button type="button" id="lab-sign-cancel" class="link-button">Not yet</button>
-          </div>
-        </section>
-        <section id="lab-found" class="lab-found" aria-live="polite" hidden></section>
-        <details class="lab-api"><summary>The Inkling API</summary>
-          <dl>
-            <div><dt><code>strokes</code></dt><dd>Your drawing, in the order you drew it: <code>{points: [{x, y, pressure}], color, width, layer, order}</code>. The paper is <code>W</code> &times; <code>H</code> (1000 &times; 650).</dd></div>
-            <div><dt><code>frames</code>, <code>layers</code></dt><dd>Every flipbook frame (each a list of strokes), and frame 1 by layer.</dd></div>
-            <div><dt><code>ink(points, {color, width, fill})</code></dt><dd>Draws a stroke <i>and</i> records it for baking. Points can have a <code>z</code> in 3D.</dd></div>
-            <div><dt><code>inkStroke(stroke, map)</code></dt><dd>Inks one of your strokes, moving each point with <code>map(p, i)</code>.</dd></div>
-            <div><dt><code>loopT()</code>, <code>LOOP</code></dt><dd>0&ndash;1 through the loop that gets baked. Drive motion with it for a seamless flipbook.</dd></div>
-            <div><dt><code>KEEP_DRAWING = true</code></dt><dd>Keeps your drawing visible under the baked layer.</dd></div>
-          </dl>
-          <p class="muted">Plain <a href="https://p5js.org" target="_blank" rel="noopener">p5.js</a>, Processing for the web, in a sandbox with no network. <code>random()</code> and <code>noise()</code> are seeded, so a bake is repeatable.</p>
-        </details>
-      </section>
-    </dialog>
-
+    <div id="drop-zone" class="drop-zone" aria-hidden="true" hidden><div><b>&#10514; Drop to bring it in</b><span>PSD &middot; OpenRaster &middot; PNG &middot; JPEG &middot; WebP. Every layer, exactly as painted, named and searchable four ways. The same file again becomes its next version.</span></div></div>
     <div id="tooltip" class="tooltip" role="tooltip" hidden><strong></strong><span></span></div>
   </main>
   <footer><span><b>inkling</b> /&#712;&#618;&#331;kl&#618;&#331;/ a slight hint. The rest is yours.</span></footer>

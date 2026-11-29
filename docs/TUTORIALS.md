@@ -1,30 +1,29 @@
 # The Inkling tour
 
-Seven short tutorials, about two minutes each. Do them in order the first time; each builds on the last.
+Eight short tutorials, about two minutes each. Do them in order the first time; each builds on the last.
 Everything here works with a finger, a stylus, or a mouse. On touch screens, tap with two fingers to undo and three to redo.
 
-**The whole idea in three moves.** Draw an asset (rough is fine; **✦ Refine** cleans it up in one tap while you keep
-drawing). Pick **〰 Path** and drag it along a trail with your finger: that's a 10-second shot. Save, and AI describes and
-tags it so you can find it by words. Search finds **assets**; open one to browse and search every shot it stars in.
-
-**Your strokes, as code.** Open **☰ › Lab**. Try 🌬️ *Flow field*, change `strength = 26` to `60`, and press ⌘/Ctrl+Enter.
-Ask AI for something new (*"make my lines spiral into a galaxy"*), flip between takes, then **⤓ Bake to frames** to turn
-the loop into an editable flipbook. Undo brings your drawing back.
+**The whole idea in four moves.** Make an asset by hand; when you want a hand, **💡 Spark** an idea, ask for a
+**✋ Reference** in your style, put it in a **🎬 Moment**, or **✦ Refine** your lines. **Save**: AI names, describes,
+and tags it, and Voyage embeds it four ways. **Find and browse** it by words, a doodle, a picture, another asset, or
+the **✦ Patterns** Voyage notices across your library. **⤓ Export** it as layered SVG, PSD, or OpenRaster for the
+animation software you already use. AI inspires; your hand makes the art.
 
 **No signal? Keep drawing.** Install Inkling from the ☰ menu (or Share → Add to Home Screen on iPhone) and it opens in
-airplane mode. Drawing, layers, frames, stamps, effects, paths, and quick moves all work offline; AI, search, and saving to
-your library wait for the connection. Your drawing is kept on the device, so nothing is lost on a reload.
+airplane mode. Drawing, layers, stamps, and PNG export all work offline; AI, search, layered exports, and saving to your
+library wait for the connection. Your drawing is kept on the device, so nothing is lost on a reload.
 Curious how it works? **☰ › Under the hood** explains every moving part in plain words.
 
 | # | Tutorial | You'll learn |
 | --- | --- | --- |
 | 1 | [Your studio in 30 seconds](#1-your-studio-in-30-seconds) | Sign up, pick the demo library |
-| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Ask AI |
-| 3 | [Draw it once, grow a cast](#3-draw-it-once-grow-a-cast) | Save an asset, variations, the duplicate check |
-| 4 | [Animate it, then share it](#4-animate-it-then-share-it) | A path with your finger, a flipbook by words or code, a share link |
-| 5 | [Search by meaning](#5-search-by-meaning) | Find assets by words or a sketch, then search an asset's shots |
-| 6 | [Always know: where, and how it was made](#6-always-know-where-and-how-it-was-made) | An asset's page, Breakdown, replay, evolution |
-| 7 | [Your art, multiplied](#7-your-art-multiplied) | Copy, paste, the stamp brush, flow shortcuts |
+| 2 | [Never start from a blank page](#2-never-start-from-a-blank-page) | Starters, Spark, tracing a picture |
+| 3 | [AI as your tool](#3-ai-as-your-tool) | Reference, Moment, and Refine: previews you keep or skip |
+| 4 | [Save it, grow a cast](#4-save-it-grow-a-cast) | Auto descriptions, the duplicate check, versions, the sparks shelf, variations |
+| 5 | [Find it, browse it](#5-find-it-browse-it) | Four perspectives; words, a sketch, a picture, an asset; Patterns |
+| 6 | [Export it](#6-export-it) | SVG, PSD, OpenRaster, PNG, ZIP, any version |
+| 7 | [How it was made](#7-how-it-was-made) | Breakdown, replay, evolution, the audit trail |
+| 8 | [Your art, multiplied](#8-your-art-multiplied) | Copy, paste, the stamp brush, flow shortcuts |
 
 ---
 
@@ -38,8 +37,8 @@ Curious how it works? **☰ › Under the hood** explains every moving part in p
 
 ![Welcome](screenshots/02-welcome.png)
 
-- **Start with the demo library**: a private copy of Little Fox, Red Rocket, and a handful of scenes,
-  including a 6-frame liftoff. Change anything; nobody else sees it.
+- **Start with the demo library**: a private copy of a small library (Little Fox in three versions, two rockets, a
+  flying saucer, a moon and a pizza, a pine, hills, a skyline, a cottage). Search it, change it, export it; nobody else sees it.
 - **Start fresh**: a blank page, with starters one tap away.
 
 > Your library is private. Every save, search, and vector lookup is scoped to your account. Tap your
@@ -47,170 +46,153 @@ Curious how it works? **☰ › Under the hood** explains every moving part in p
 
 ## 2. Never start from a blank page
 
-**Starters.** On an empty canvas, starter scenes float along the bottom of the paper. Tap one and you
+**Starters.** Tap **+ New asset** or **+ New backdrop**. On an empty canvas, starter scenes float along the bottom of the paper. Tap one and you
 get plain, editable layers (sky, sea, sand, palm) with an empty **Draw here** on top. The strip fades the
 moment your pencil touches the page.
 
 ![The beach starter: five layers you can edit](screenshots/03-starter-beach.png)
 
-**AI helpers → Sketch a layer.** Type what you want (*"a lighthouse on a rocky cliff"*) and Gemini drafts
-blue-pencil strokes that draw themselves in. Then choose:
+**💡 Spark** (in the AI group of the toolbar, or `I`). Artist's block? AI looks at your canvas and your library and
+suggests **one** thing to draw, with a playful rule and *why it fits* (*"Your space set has props but nobody to fly
+them"*). Then choose:
 
-- **Use sketch** (Enter): it lands as a faint layer *under* your ink, as scaffolding to trace, erase, or hide.
-- **Skip** (Esc), or **↻** for another try.
+- **✏️ Draw it**: the spark pins itself above the canvas while you draw. It's kept with the asset when you save.
+- **✦ Sketch a start**: a faint blue-pencil layer *under* your ink, scaffolding to trace, erase, or hide.
+- **↻ Another**: a new one, never a repeat of the last few.
 
-**Refine** and **Fix a spot** previews add **👁 Hold to compare**, and after you keep any AI draft a
-**↶ Undo** button puts your drawing back exactly as it was.
+![AI Spark: one prompt, a rule, and why it fits your library](screenshots/04-spark.png)
 
-![Ask AI drafts a blue-pencil layer; you decide](screenshots/04-ask-ai-sketch.png)
+**⤒ Bring in your work.** Painted it in Photoshop, Procreate, Clip Studio, or Krita? Export a PSD (in Procreate:
+Share → PSD) or an OpenRaster file and drop it anywhere on Inkling. Every layer comes in by name, exactly as painted,
+and the file becomes an asset: named, tagged, and searchable four ways. Keep painting there and drop the same file
+again: it's the next version, and anything you drew here stays on top.
 
-> **Fix a spot** works the same way, but for a box you draw: *"fix the fingers"*. Nothing lands without
-> your yes, and every AI stroke is marked as AI, forever.
+![A painted PSD, brought in layer for layer](screenshots/03b-bring-in.png)
 
-## 3. Draw it once, grow a cast
+**✎ Trace an image** (top right of the studio) is the other way in: a scan or a photo of your sketchbook becomes
+editable strokes, right in your browser.
 
-1. Draw something (try **Focus** for full-screen paper). Open **Save to your library** (under the canvas), pick **◆ Asset**, give it a
-   name, and **Save asset**. Saving again later makes v2, v3, and so on.
-2. Before a *new* asset is saved, Voyage checks your library: *"This looks like Rocket Ship. Same thing?"*
-   Save it as the next version of that one, or as new.
-3. Need a squadron? On the asset, tap **✦ Variations**. You get an editable **plan** first (a name and
-   brief for each). Then AI edits **your own strokes** to match each brief. Keep the ones you like,
-   finish them by hand, and **Build a scene** with them.
+## 3. AI as your tool
 
-![Your library: the original, its variants, and how much of each is your hand](screenshots/05-library.png)
+Every AI tool is a preview first: **Keep** (Enter), **👁 Hold to compare**, **↻** another try, or **Skip** (Esc). After
+you keep one, **↶ Undo** puts everything back exactly as it was, and every AI stroke stays marked as AI, forever.
 
-Asset cards show versions, usage, and lineage (*✦ variant of Red Rocket*).
+**✦ Refine** cleans up your lines:
 
-## 4. Animate it, then share it
+1. Draw something rough: a wobbly head, two ears.
+2. Tap **✦ Refine**, pick the layer, and (if you like) say how: *"a rounder head"*, *"smoother lines"*, *"bigger ears"*.
+3. Gemini sees your strokes numbered and answers with a **plan**, not a picture: `circle(S0) · smooth(S1, S2)`. The
+   studio's own geometry runs it on your strokes and shows a preview. Keep drawing while it works.
 
-**With your finger.** Pick **〰 Path** (in the toolbar, under the canvas, or press **T**) and drag from anything
-you drew. It travels your trail for 10 seconds, starting exactly as drawn. Drag another layer and it moves too, in
-the same take (up to four). Under the preview, **→ Steady** switches to **✋ Your pace** (slow where your finger
-slowed), and **⟲ Turns** makes it face where it's heading. **✓ Keep** (Enter) turns it into frames, and the Path tool
-stays ready: drag another layer and it joins the same animation. No AI, works offline.
+![Refine previews circle(S0): the plan, applied by code to your own stroke](screenshots/04b-refine.png)
 
-![Little Fox, dragged along a path on the beach: a 10-second shot, no AI](screenshots/09c-motion-preview.png)
+Every stroke Refine adds or reshapes is marked as touched by AI; every stroke it leaves alone stays exactly as you drew it.
 
-**With words.** Under the canvas there's one box. Type or speak what happens (or leave it blank for a surprise),
-pick a **Backdrop** if you like, then press **🎞 Animate** (or Enter). An asset's **〰 Animate it** puts it in a new
-shot with the Path tool ready. A new or changed drawing is saved and described first. Every shot is at least 10
-seconds.
+**✋ Reference** draws a part you need, in your style. Pick the layer whose style it should match and say what you need:
+*"its paw, seen from below"*, *"a left fist"*, *"the ear from behind"*. AI draws just that part; the studio traces it
+into strokes in **your** ink, on its own layer beside your work. Look at it, trace it, move it (`V`), or delete it.
 
-**Flipbook** moves your original strokes; nothing is redrawn. Gemini picks the poses, math draws the frames,
-and **⟨/⟩ Code** on any take shows the p5.js sketch that draws it: keyframes as numbers you can change.
+![AI Reference: a paw in the artist's style, beside their doodle](screenshots/04c-reference.png)
 
-While a take is open, type or speak a change and tap **✦ Change it**. Each change becomes a new numbered
-take in the **Takes** strip; your drawing doesn't change until you keep one.
+**🎬 Moment** puts your drawing somewhere: *"napping on a sunny windowsill"*, *"on a stormy pier at night"*. Your own
+pixels are pasted back over the result, so your lines are untouched. **Keep backdrop** traces the scene into its own
+bottom layer; **⤓ PNG** downloads the full-color picture, which is also kept with the asset when you save.
 
-**Aim your words.** With more than one thing on the canvas, **Talk to** picks who hears you: *Everything*, or
-the layers you tap (or grab on the canvas with Move; Shift adds). Purple outlines on the canvas show exactly
-who's in. Only those layers go to Gemini; the rest keep their motion.
+![AI Moment: the doodle, untouched, on a sunny windowsill](screenshots/04d-moment.png)
 
-**Read before you run.** As you type, a line under the box splits your words: **❄️ Snow** *(effect, free, no AI)*,
-**⤢ Bigger** *(arithmetic, free)*, **✦ Gemini** *(new keyframes for Layer 1 only)*. If every word is free, the
-button turns into **⚡ Apply · free** and nothing is sent anywhere. Under a take, the same effects and tweaks are
-one-tap chips. Ask for something new (*"add a hat"*) and it warns you: Flipbook moves what's drawn; draw the hat
-first, and then it can move too.
+## 4. Save it, grow a cast
 
-- **Flip between takes**: tap a chip or press ←/→. A change builds on the take you're viewing, so going back
-  to take 2 and asking for snow branches from there.
-- **👁 Hold to compare** (Peek on a phone): your untouched drawing shows while you hold it.
-- **↻ Another take**: same idea, a fresh attempt. Your other takes stay.
-- **✓ Keep** (Enter) turns the take into editable frames. Changed your mind? **↶ Undo, back to the takes**
-  restores your drawing *and* every take.
-- **Discard** (Esc) closes the preview; nothing was touched.
+1. Open **Save to your library** (under the canvas) and **Save**. Everything you save is an asset. Leave the name blank and AI names it;
+   leave the description and tags blank and AI writes them (what you write always wins). Saving again makes v2, v3...
+2. Before a *new* asset is saved, Voyage checks your library: *"This looks like Rocket Ship. Same thing?"* Save it as the
+   next version of that one, or as new.
+3. Open its page: the **💡 Sparks** shelf shows the AI help you kept while making it (the idea that started it, the
+   references, the moments), next to its look-alikes, its family, and every version.
+4. Need a squadron? On an asset's page, tap **✦ Variations**. You get an editable **plan** first (a name and brief for
+   each). Then AI edits **your own strokes** to match each brief. Keep the ones you like, finish them by hand, and
+   **▣ Line up** all of them on one canvas, like a model sheet.
 
-**Take it apart.** After **Keep**, open **Layers**: edits reach **All frames** by default. Hide the sky in every
-frame, drag the rocket a little lower once (the whole flight moves), or add a layer to draw a puff of smoke on a few
-frames. One Undo undoes the lot. Tap **All frames** to switch to this frame only.
+![The sparks shelf: a moment and a reference, kept with the asset](screenshots/09b-sparks-shelf.png)
 
-**Sign it, find it.** When you bake, the Lab asks whether the moved lines are still yours: sign them and the meter
-counts them as your hand. Later, **◎ Similar code** finds scenes whose code moves alike, and **↻ Remix** borrows it.
+![Your library: every asset, latest first, filterable by how it was made](screenshots/05-library.png)
 
-**Change it as code.** **⟨/⟩ Edit as code** opens the scene's own sketch in the Lab. Change `STRENGTH = 1` to `1.4`,
-or nudge a keyframe's `y`, press ⌘/Ctrl+Enter, then **⤓ Bake to frames**: the frames come back in your layers.
+## 5. Find it, browse it
 
-Choose **Backdrop** before animating an asset to use a starter or a saved backdrop. To make your own,
-save a drawing as an asset with type **Backdrop**. Its layers are copied into the new scene and remain
-editable; changing the original later does not update that copy. Tap **Variations** to make multiple
-editable ideas from an asset or backdrop.
+Every asset is embedded by Voyage AI four ways: the **whole** of it (picture and words together), how it **looks**, what
+it **means**, and how it's **tagged**. Type *"a sly woodland animal"* in **Your assets**: none of those words are on the
+fox, and it comes first in every view.
 
-Where your browser supports it, tap the microphone to dictate a prompt or search, then review and submit
-the text yourself. Your browser may send audio to its speech service; otherwise, use your keyboard or
-device dictation.
+![One query, four perspectives, blended](screenshots/06-perspectives.png)
 
-For original-stroke animations, open **Layers, frames & more** to scrub, drag, resize, or redraw frames;
-**Onion** ghosts the previous frame and **Space** plays.
+- Switch perspectives with the tabs: **✦ Blended** (all four, fused by rank), **◐ Whole**, **👁 Looks like**, **💬 Means**,
+  **# Tagged**. Each card shows where it ranked in every view (`◐ 1 · 👁 3 · 💬 1 · # 2`).
+- **✏️ Search with my drawing**: the canvas becomes the query. **🖼 Search with a picture**: a photo or a reference.
+  Words in the box come along with either, as one query (*your doodle + "with whiskers"*).
+- **◎ Similar** on any asset uses its own four vectors as the query: no new embedding at all.
+- The line above the results says what it cost: *1 Voyage embedding · 4 Atlas vector searches · 540 ms*.
+- **⌘/Ctrl+K** (or `/`) searches from anywhere, blended, as you type.
 
-![Animation, demystified, on your own shot](screenshots/09d-how-it-moves.png)
+![A doodle as the query: each hit's rank in all four views](screenshots/08-search-by-drawing.png)
 
-For original-stroke scenes, **🔗 Save & share** gives you a link: a looping GIF and a page that explains how it
-moves. Copy it, **Share…** from your phone, or download the GIF. Edit and share again: same link, new clip.
-**Stop sharing** turns it off.
+**✦ Patterns** (next to **Show all**) is browsing with Voyage's eyes. It compares the vectors your assets already have,
+view against view, across the whole library (no new embeddings) and shows what you'd miss:
 
-![Share: a link, a GIF, and nothing else from your library](screenshots/09e-share.png)
+- **🧩 Sets and their gaps**: assets grouped by meaning, and the kinds each set lacks. *"Rocket: no backdrop yet"*;
+  tap **💡 Spark a backdrop** and the spark is seeded with that set.
+- **👁 Look alike, mean different things**: the pizza and the moon. A silhouette worth reusing, or a design too easy to confuse.
+- **💬 One idea, drawn two ways**: the rocket and the flying saucer. Pick a model sheet, or keep both styles on purpose.
+- **◐ Near-twins** and **🌱 One of a kind**: merge or version the first; grow variations of the second.
 
-<p align="center"><img src="screenshots/13-shared-scene-phone.png" width="300" alt="The shared page on a phone: the clip, the direction, the keyframes, and the principles"></p>
+![Patterns: a set with a gap, and two assets that look alike but mean different things](screenshots/08b-patterns.png)
 
-The direction travels with the scene: **🔍 Breakdown → 🎬 How it moves** lists its beats (tap one to jump
-there), and Voyage embeds it, so you can later search scenes by what happens in them. Placements stay
-linked to their asset and version in *every* frame, so a redraw of the asset updates them all (tutorial 6).
+## 6. Export it
 
-## 5. Search by meaning
+Open an asset (tap its picture) and tap **⤓ Export**. Or press **⌘/Ctrl+E** in the studio, even before you save.
 
-From anywhere, press **⌘/Ctrl+K** (or **/**, or tap **Search assets** in the header). Type, speak, or tap
-**✏️ My drawing**; assets appear as you pause, each with its action right there: **Open**, **〰 Animate it**,
-**Use as backdrop**, or **◎ Similar**. **Your assets**, below the canvas, is the same library for browsing.
+![An asset's page: its look-alikes from four perspectives, its family, and every version](screenshots/09-asset-page.png)
 
-**By words.** *"a spaceship"* finds Red Rocket though nothing is named that: every asset is described and tagged
-by AI on save, and Voyage embeds the picture and the words together.
+![Export: ZIP, SVG, PSD, ORA, or PNG, at 1x, 2x, or 4x, any version](screenshots/10-export.png)
 
-**By doodle.** Sketch roughly what you're after and tap **✏️**: your drawing becomes the query.
+- **SVG** for Adobe Animate, Toon Boom Harmony, OpenToonz, Illustrator, Inkscape: one named group per layer, editable
+  paths, erasers as masks, AI strokes marked `class="ai"`.
+- **PSD** for Photoshop, Harmony, Animate, TVPaint, Clip Studio, Krita: one pixel layer per layer, named, with opacity
+  and visibility.
+- **OpenRaster** for Krita, GIMP, MyPaint; **PNG** on transparency, full canvas or trimmed.
+- **ZIP**: all of them, plus one PNG per layer, `strokes.json`, and `metadata.json` (who made which strokes, and the history).
 
-![A rough rocket finds the rocket assets](screenshots/08-search-by-drawing.png)
+Every asset shares one 1000×650 canvas, so registration lines up when you bring several into one scene.
 
-**Then its shots.** Open an asset (tap its picture). Its page shows the AI description and tags, and every shot it
-stars in. The search box there looks *only* through that asset's shots, by what happens in them: *"flying past the
-trees"*. Shots describe and tag themselves on save too, from frame 1 plus the motion.
+## 7. How it was made
 
-![Red Rocket's shots, searched by what happens in them](screenshots/07-asset-shot-search.png)
+**🔍 Breakdown** (on an asset's page, or tap the **✍ your hand** meter): who made it (your hand, AI you accepted, starter
+kit, placed assets), layer by layer, and the full audit trail. Open **Behind the scenes** and press **✎ Watch it being
+made** to replay a drawing stroke by stroke, in the order it was drawn:
 
-## 6. Always know: where, and how it was made
-
-**An asset's page.** Open any asset:
-
-![Red Rocket's page: two shots still show v1](screenshots/06-where-used.png)
-
-- **🎞 Shots**: every shot that placed it, searchable. **⚠ outdated** ones can **Update to v2** in one tap (the old
-  art is kept as a hidden backup layer).
-- **👀 Look-alikes**: scenes with something that *looks* like it but was never linked (someone redrew it).
-  **Yes, it's this asset** turns one into a linked use.
-- **More like it**: **🌱 Family** (the original and its variations) and **🧬 Similar assets** (near-duplicates).
-
-**🔍 Breakdown** (on an asset's page, or tap the **✍ your hand** meter). Who made it (your hand, AI you accepted, starter kit, reused assets), how a scene moves,
-an exposure sheet layer by layer and frame by frame, and the full audit trail. Open **Behind the scenes**
-and press **✎ Watch it being made** to replay a drawing stroke by stroke, in the order it was drawn:
-
-![Little Fox, replayed: stroke 10 of 19, your hand](screenshots/10-watch-it-being-made.png)
+![Little Fox, replayed stroke by stroke](screenshots/11-watch-it-being-made.png)
 
 Scroll to **📈 Evolution** to see every saved version, from the first doodle on:
 
-![v1: 4 strokes. v2: 9. v3: 19, with two AI whiskers you accepted](screenshots/11-evolution.png)
+![v1: 4 strokes. v2: 9. v3: 19, with two AI whiskers you accepted](screenshots/12-evolution.png)
 
 **⬇ Save replay** records the replay as a video (title card, captions, and an end card with
 *"19 strokes · 89% your hand · 23s pencil down"*). It's proof of the hand, for a portfolio or a client.
 
-## 7. Your art, multiplied
+> **Stay in flow.** `I` sparks, `H` asks for a reference, `M` builds a moment, `R` refines, and `⌘/Ctrl+S` saves
+> from anywhere. On a wide screen, AI opens in a rail beside the paper and never covers your drawing; draw right
+> after a spark and it stays there as your brief. A dot on each AI tool says it's working (breathing) or that a result
+> is waiting (green). On a phone, touching the canvas puts AI's cards away.
+
+## 8. Your art, multiplied
 
 No AI here, just the computer doing what computers are good at.
 
 1. Draw something you love (a star, a leaf, a little fox). **⌘/Ctrl+C** copies the layer you're on;
    **⌘/Ctrl+V** pastes it a little down and right, with **Move** ready so you can drag it into place.
-   **⌘/Ctrl+D** duplicates. An asset card's **Copy** pastes that asset, linked.
+   **⌘/Ctrl+D** duplicates. **◆ Place** (on an asset's page, or drag a library card onto the canvas) drops in a whole asset.
 2. Or start from the kit: the **✦ Shapes & brushes** tool (or **K**) has stars, hearts, leaves, clouds, grass,
    sparkles, and simple figures (a person, a house, a tree, a mountain, a sun, a face). They take your ink color
    and brush size. Drag across the page to scatter a row of grass or a sky of stars, then draw on top.
-3. Tap **🖌 Use as brush** (or **Layers › 🖌 Brush**, or **🖌 Brush** on an asset card). It becomes a
+3. Tap **🖌 Use as brush** (or **Layers › 🖌 Brush**). It becomes a
    stamp brush in the toolbar with its own little icon. Tap the canvas to stamp it; drag to scatter a
    trail with a natural wobble. The size slider (or `[` `]`) sets its size.
 4. Watch the meter in the corner: **✍ 100% your hand**. Stamps are your own strokes, so they stay yours.
@@ -218,8 +200,8 @@ No AI here, just the computer doing what computers are good at.
 
 ---
 
-**Shortcuts** (press `?` in the studio): `1`–`7` colors · `K` stamp brush · `⌘C` `⌘V` `⌘D` copy, paste, duplicate · `A` Flipbook · `V` select & move · `F` Focus · `Space` play · `N` new frame · `,` / `.` previous/next frame · `[` / `]` brush size ·
-`Cmd/Ctrl+Z` undo · `Enter` accept an AI draft · `Esc` skip it.
+**Shortcuts** (press `?` in the studio): `1`–`7` colors · `B` pen · `E` eraser · `V` select & move · `K` stamp brush · `F` Focus ·
+`[` / `]` brush size · `⌘C` `⌘V` `⌘D` copy, paste, duplicate · `⌘K` or `/` search · `⌘E` export · `⌘Z` undo · `Enter` keep an AI draft · `Esc` skip it.
 
 *Screenshots are generated by [`capture_screenshots.py`](capture_screenshots.py) against a running studio,
 so they can be refreshed whenever the UI changes.*

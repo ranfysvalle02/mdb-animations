@@ -39,7 +39,5 @@ services:
         value: "60"
       - key: INKLING_EMBEDS_PER_HOUR  # Voyage saves + searches per member per hour
         value: "600"
-      - key: WHERE_USED_MIN_SCORE
-        value: "0.75"
       - key: SIMILAR_ASSET_MIN_SCORE
         value: "0.75"

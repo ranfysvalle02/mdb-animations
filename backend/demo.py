@@ -1,7 +1,7 @@
-"""Demo production data: a small show with assets, shots, linked placements, and unlinked look-alikes.
+"""Demo assets: a small library with versions, a near-duplicate, environments, and a fox drawn in three passes.
 
 ``python -m backend.seed_demo`` creates it through the running API (billable Voyage and Gemini calls).
-``backend.smoke_test`` reuses the same builders under a throwaway project name.
+``backend.smoke_test`` reuses the same builders under throwaway names.
 """
 
 import json
@@ -108,63 +108,53 @@ def house() -> list[dict]:
     return [stroke("#7f1d1d", [(0.55, 0.9), (0.55, 0.6), (0.7, 0.45), (0.85, 0.6), (0.85, 0.9), (0.55, 0.9)], 5, "#fca5a5")]
 
 
-def place(strokes: list[dict], x: float, y: float, w: float, h: float) -> list[dict]:
-    """Fit strokes into a normalized box, like the studio's Place tool."""
-    xs = [p["x"] for s in strokes for p in s["points"]]
-    ys = [p["y"] for s in strokes for p in s["points"]]
-    x0, y0 = min(xs), min(ys)
-    sw, sh = (max(xs) - x0) * W, (max(ys) - y0) * H
-    k = min(w * W / sw, h * H / sh)
-    ox, oy = x * W + (w * W - sw * k) / 2, y * H + (h * H - sh * k) / 2
-    return [{**s, "width": max(1, min(40, s["width"] * k)), "points": [
-        {"x": (ox + (p["x"] - x0) * W * k) / W, "y": (oy + (p["y"] - y0) * H * k) / H, "pressure": p["pressure"]}
-        for p in s["points"]]} for s in strokes]
+def build(suffix: str = "", tags: list[str] | None = None, skip: set[str] | frozenset = frozenset()) -> dict:
+    """Creates the demo's props and environments (named with ``suffix``), except names in ``skip``. Returns them by key."""
+    tags = tags or []
+
+    def asset(key: str, name: str, kind: str, description: str, layers: list[dict], words: list[str]) -> tuple[str, dict] | None:
+        if name + suffix in skip:
+            return None
+        return key, call("POST", "/api/assets", {"name": name + suffix, "type": kind, "tags": [*words, *tags],
+                                                  "description": description, "layers": layers})
+
+    return dict(item for item in [
+        asset("rocket", "Red Rocket", "prop", "The hero's rocket: red body, round blue window, orange flame.",
+              [{"name": "Rocket", "strokes": rocket()}], ["rocket", "prop"]),
+        asset("pine", "Pine Tree", "environment", "Two-tier pine used across the forest sequences.",
+              [{"name": "Trunk", "strokes": pine()[:1]}, {"name": "Needles", "strokes": pine()[1:]}], ["tree", "forest"]),
+        asset("hills", "Rolling Hills", "environment", "Green hills under a yellow sun: a calm daytime backdrop.",
+              [{"name": "Sun", "strokes": hills()[1:]}, {"name": "Hills", "strokes": hills()[:1]}], ["hills", "backdrop", "day"]),
+        asset("city", "City Skyline", "environment", "A gray skyline of tall and short buildings.",
+              [{"name": "Skyline", "strokes": city()}], ["city", "buildings", "backdrop"]),
+        asset("house", "Little Cottage", "prop", "A small red-roofed cottage with a pink wall.",
+              [{"name": "Cottage", "strokes": house()}], ["house", "home"]),
+    ] if item)
 
 
-def link(asset: dict) -> dict:
-    return {"asset_id": asset["id"], "version": asset["version"]}
-
-
-def build(project: str, tags: list[str]) -> dict:
-    """Creates two assets and five shots in ``project``. Returns everything by name."""
-    rocket_asset = call("POST", "/api/assets", {
-        "name": "Red Rocket", "type": "prop", "tags": ["rocket", "prop", *tags],
-        "description": "The hero's rocket: red body, round blue window, orange flame.",
-        "layers": [{"name": "Rocket", "strokes": rocket()}]})
-    pine_asset = call("POST", "/api/assets", {
-        "name": "Pine Tree", "type": "environment", "tags": ["tree", "environment", *tags],
-        "description": "Two-tier pine used across the forest sequences.",
-        "layers": [{"name": "Pine", "strokes": pine()}]})
-    shot_specs = {
-        "launch": {"code": "SQ010_0010", "sequence": "SQ010", "status": "in_progress", "assignee": "maya",
-                   "description": "Wide: the rocket waits on the hill at dawn.",
-                   "layers": [{"name": "BG hills", "strokes": hills()},
-                              {"name": "Red Rocket", "asset": link(rocket_asset), "strokes": place(rocket(), 0.12, 0.08, 0.2, 0.45)},
-                              {"name": "Pine Tree", "asset": link(pine_asset), "strokes": place(pine(), 0.6, 0.35, 0.15, 0.4)}]},
-        "city_flyby": {"code": "SQ010_0020", "sequence": "SQ010", "status": "todo", "assignee": "sam",
-                       "description": "Animator's quick sketch of the rocket over the city (not linked).",
-                       "layers": [{"name": "BG city", "strokes": city()},
-                                  {"name": "rocket sketch", "strokes": place(rocket("#2563eb", "#facc15", "#ffffff", 0.8), 0.6, 0.05, 0.25, 0.5)}]},
-        "forest": {"code": "SQ020_0010", "sequence": "SQ020", "status": "review", "assignee": "maya",
-                   "description": "The house at the edge of the forest. No rocket here.",
-                   "layers": [{"name": "BG hills", "strokes": hills()},
-                              {"name": "Pine Tree", "asset": link(pine_asset), "strokes": place(pine(), 0.1, 0.3, 0.25, 0.6)},
-                              {"name": "House", "strokes": house()}]},
-        "night_city": {"code": "SQ020_0020", "sequence": "SQ020", "status": "approved", "assignee": "lee",
-                       "description": "Approved: the rocket painted straight into the city plate.",
-                       "layers": [{"name": "everything", "strokes": city() + place(rocket(), 0.75, 0.1, 0.12, 0.25)}]},
-        "landing": {"code": "SQ030_0010", "sequence": "SQ030", "status": "todo", "assignee": "",
-                    "description": "The rocket lands; placed before the redesign.",
-                    "layers": [{"name": "BG hills", "strokes": hills()},
-                               {"name": "Red Rocket", "asset": link(rocket_asset), "strokes": place(rocket(), 0.4, 0.2, 0.2, 0.55)}]},
-    }
-    shots = {name: call("POST", "/api/shots", {**spec, "project": project, "tags": ["demo shot", *tags]})
-             for name, spec in shot_specs.items()}
-    return {"rocket": rocket_asset, "pine": pine_asset, "shots": shots}
+def pattern_set(skip: set[str] | frozenset = frozenset()) -> list[str]:
+    """Assets that give Patterns something to find: a moon and a pizza look alike but mean different things; a flying
+    saucer means what the rocket means but looks nothing like it."""
+    dots = [(0.44, 0.42, 0.03), (0.56, 0.46, 0.025), (0.48, 0.58, 0.028), (0.58, 0.6, 0.02), (0.4, 0.55, 0.018)]
+    made = []
+    for name, kind, description, words, strokes in [
+        ("Full Moon", "prop", "A pale full moon with gray craters, for night skies.", ["moon", "night", "sky"],
+         [stroke("#a8a29e", circle(0.5, 0.5, 0.15), 5, "#fef3c7"), *(stroke("#a8a29e", circle(x, y, r), 3, "#e7e5e4") for x, y, r in dots)]),
+        ("Pepperoni Pizza", "prop", "A whole pepperoni pizza, cheesy and round, for the diner scenes.", ["pizza", "food"],
+         [stroke("#b45309", circle(0.5, 0.5, 0.15), 5, "#fde68a"), *(stroke("#991b1b", circle(x, y, r), 3, "#dc2626") for x, y, r in dots)]),
+        ("Flying Saucer", "prop", "A silver spaceship with a glass dome, blasting off into space.", ["spaceship", "space", "prop"],
+         [stroke("#475569", [(0.3, 0.55), (0.4, 0.48), (0.6, 0.48), (0.7, 0.55), (0.6, 0.62), (0.4, 0.62), (0.3, 0.55)], 5, "#cbd5e1"),
+          stroke("#0369a1", [(0.42, 0.49), (0.45, 0.4), (0.55, 0.4), (0.58, 0.49)], 4, "#bae6fd")]),
+    ]:
+        if name not in skip:
+            call("POST", "/api/assets", {"name": name, "type": kind, "tags": words, "description": description,
+                                         "layers": [{"name": name, "strokes": strokes}]})
+            made.append(name)
+    return made
 
 
 def redesign_rocket(asset: dict) -> dict:
-    """Version 2 of the rocket: a taller nose. Shots that placed v1 become outdated."""
+    """Version 2 of the rocket: a taller nose. Every version stays in its history (and exports)."""
     strokes = rocket(skinny=0.9)
     strokes[0]["points"][2]["y"] = 0.06
     return call("PUT", f"/api/assets/{asset['id']}", {
@@ -173,42 +163,21 @@ def redesign_rocket(asset: dict) -> dict:
         "layers": [{"name": "Rocket", "strokes": strokes}]})
 
 
-def wait_for_similar(asset_id: str, project: str, shot_id: str, timeout: float = 90) -> dict:
-    """Vector indexing is eventually consistent; poll until a known look-alike is searchable."""
+def wait_until_found(asset_id: str, body: dict, view: str = "look", timeout: float = 90) -> dict:
+    """Vector indexing is eventually consistent; poll a perspectives search until the asset shows up in ``view``."""
     deadline = time.monotonic() + timeout
     while True:
-        result = call("GET", f"/api/assets/{asset_id}/where-used?project={project}")
-        if any(entry["shot_id"] == shot_id for entry in result["similar"]):
+        result = call("POST", "/api/assets/search", body)
+        if any(hit["id"] == asset_id for hit in result["views"].get(view, [])):
             return result
         if time.monotonic() > deadline:
-            raise RuntimeError("The redrawn rocket never appeared in 'where used'.")
+            raise RuntimeError(f"Asset {asset_id} never appeared in the {view!r} view.")
         time.sleep(3)
 
 
 def remove(made: dict) -> None:
-    """Deletes what ``build`` created (shots first, so the assets are no longer in use)."""
-    for shot in made["shots"].values():
-        call("DELETE", f"/api/shots/{shot['id']}")
-    for name in ("rocket", "pine"):
-        call("DELETE", f"/api/assets/{made[name]['id']}")
-
-
-def liftoff(project: str, rocket_asset: dict, pine_asset: dict, code: str = "SQ040_0020", frames: int = 6) -> dict:
-    """A short flipbook: the same linked rocket rises frame by frame past a linked pine (cut-out animation)."""
-    def frame(i: int) -> list[dict]:
-        return [{"name": "BG hills", "strokes": hills()},
-                {"name": "Pine Tree", "asset": link(pine_asset), "strokes": place(pine(), 0.08, 0.38, 0.16, 0.5)},
-                {"name": "Red Rocket", "asset": link(rocket_asset),
-                 "strokes": place(rocket(), 0.45, 0.42 - 0.075 * i, 0.12, 0.45)}]
-    stamp = datetime.now(timezone.utc).isoformat()
-    history = [{"at": stamp, "by": "artist", "action": "Placed", "detail": f"{pine_asset['name']} v{pine_asset['version']}"},
-               {"at": stamp, "by": "artist", "action": "Placed", "detail": f"{rocket_asset['name']} v{rocket_asset['version']}"},
-               *({"at": stamp, "by": "artist", "action": "Added frame", "detail": f"frame {i + 1}, rocket moved up"}
-                 for i in range(1, frames))]
-    return call("POST", "/api/shots", {
-        "code": code, "project": project, "sequence": "SQ040", "status": "in_progress", "assignee": "lee",
-        "description": "Animatic: the rocket lifts off past the pine, 6 frames at 8 fps.", "tags": ["animatic", "liftoff"],
-        "layers": frame(0), "frames": [{"layers": frame(i)} for i in range(1, frames)], "fps": 8, "history": history})
+    for asset in made.values():
+        call("DELETE", f"/api/assets/{asset['id']}")
 
 
 def fox_versions() -> list[list[dict]]:

@@ -8,6 +8,8 @@ import colorsys
 import math
 from collections import Counter
 
+from PIL import Image as PILImage
+
 from backend.library import CANVAS_HEIGHT, CANVAS_WIDTH
 from backend.models import Layer, Stroke
 
@@ -37,7 +39,21 @@ def stroke_length(stroke: Stroke) -> float:
                for a, b in zip(stroke.points, stroke.points[1:]))
 
 
-def art_stats(layers: list[Layer]) -> dict:
+def picture_palette(picture: PILImage.Image, count: int = 6) -> list[str]:
+    """The main colors of imported pixels (paper white left out), most common first."""
+    small = picture.convert("RGB").resize((80, 52))
+    pixels = [pixel for pixel in small.getdata() if min(pixel) < 235]
+    if not pixels:
+        return []
+    strip = PILImage.new("RGB", (len(pixels), 1))
+    strip.putdata(pixels)
+    quantized = strip.quantize(colors=count)
+    palette = quantized.getpalette()
+    return [f"#{palette[i * 3]:02x}{palette[i * 3 + 1]:02x}{palette[i * 3 + 2]:02x}"
+            for _, i in sorted(quantized.getcolors(), reverse=True)[:count]]
+
+
+def art_stats(layers: list[Layer], picture: PILImage.Image | None = None) -> dict:
     strokes = [stroke for layer in layers for stroke in layer.strokes]
     # What you see is what counts: hidden layers (construction guides, backups) don't inflate the math.
     ink = [stroke for layer in layers if layer.visible for stroke in layer.strokes if not stroke.erase]
@@ -50,6 +66,9 @@ def art_stats(layers: list[Layer]) -> dict:
         if stroke.fill:
             weight[stroke.fill.lower()] += 2000
     palette = [color for color, _ in weight.most_common(6)]
+    imported = sum(1 for layer in layers if layer.raster is not None)
+    if imported and picture is not None:  # pixels painted in the artist's own tool have colors too
+        palette = list(dict.fromkeys(palette + picture_palette(picture)))[:6]
     return {
         "strokes": len(ink), "hand": len(ink) - ai - kit, "ai": ai, "kit": kit,
         "erasers": sum(1 for stroke in strokes if stroke.erase),
@@ -57,6 +76,6 @@ def art_stats(layers: list[Layer]) -> dict:
         "ink_px": round(sum(stroke_length(stroke) for stroke in ink)),
         "points": sum(len(stroke.points) for stroke in strokes),
         "draw_ms": sum(stroke.ms or 0 for stroke in strokes),
-        "layers": len(layers), "palette": palette,
+        "layers": len(layers), "imported_layers": imported, "palette": palette,
         "colors": list(dict.fromkeys(color_family(color) for color in palette)),
     }

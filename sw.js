@@ -1,9 +1,8 @@
 // Inkling's service worker: the studio opens with no signal, so you can draw in airplane mode.
-// Only the app shell is cached. Your library, AI, and share links are never served from a cache.
-const VERSION = 'inkling-shell-v2';
+// Only the app shell is cached. Your library, AI, search, and exports are never served from a cache.
+const VERSION = 'inkling-shell-v5';
 const SHELL = ['/', '/studio.css', '/studio.js', '/manifest.webmanifest',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png',
-  '/lab/inkling-lab.js', '/lab/p5.min.js']; // the Lab works offline too
+  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -39,7 +38,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     if (url.pathname === '/' || url.pathname === '/studio') event.respondWith(networkFirst(request, '/'));
-    return; // share pages (/s/...) and anything else: straight to the network
+    return; // anything else: straight to the network
   }
   if (SHELL.includes(url.pathname)) event.respondWith(networkFirst(request, url.pathname));
 });

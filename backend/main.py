@@ -1,41 +1,46 @@
 import base64
 import html
-import json
+import io
+import urllib.parse
 import logging
 import os
 import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
 from cinematlas.exceptions import CinematlasError
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Path as Path_
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from google.genai.errors import APIError as GeminiError
 from pydantic import BaseModel, Field, ValidationError
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 from voyageai.error import VoyageError
 
-from backend import boot, director
+from PIL import Image as PILImage, UnidentifiedImageError
+
+from backend import boot
 from backend.ai import AIError, AIUnavailable, Sparks
+from backend.assets import AssetError, Assets
 from backend.auth import DEMO_OWNER, SESSION_COOKIE, AuthError, AuthUnavailable, Budget, MStash, OpenAuth, Throttle, jwt_claims, service_owner
-from backend.library import Library, LibraryError, ink_crop, render_image
+from backend.export import FORMATS, export
+from backend import ingest
+from backend.assets import asset_summary, name_from_file, pixel_signature
+from backend.library import RASTERS, Library, LibraryError, ink_crop
 from backend.models import (
-    ASSET_TYPES, CODE_PATTERN, MAX_LAYERS, SHOT_STATUSES, AnimateRequest, Asset, CodeRequest, CodeSearch, DirectRequest, Drawing, LayersRequest, MotionRequest, RefineIdeasRequest,
-    KeepRig, Layer, PictureRequest, RefineRequest, Shot, ShotUpdate, SketchRequest, SparkRequest, TagRequest,
-    SketchSearch, VariationPlanRequest, VariationRequest,
-    normalize_tag,
+    ASSET_TYPES, MAX_LAYERS, RASTER_ID, Asset, AssetSearch, HistoryEvent, IdeaRequest, ImportSource, Layer, LayersRequest, MomentRequest,
+    ReferenceRequest, RefineRequest, SketchRequest, TagRequest, VariationPlanRequest, VariationRequest,
 )
-from backend.production import Production, ProductionError
-from backend.share import page as share_page
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY = 2 * 1024 * 1024
-MAX_SHOT_BODY = 8 * 1024 * 1024  # a flipbook scene carries a layer stack per frame
+MAX_SEARCH_BODY = 4 * 1024 * 1024  # a sketch plus a (downsized) reference picture
 logger = logging.getLogger("animation_studio")
 
 
@@ -43,9 +48,7 @@ logger = logging.getLogger("animation_studio")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     library = Library()
     app.state.library = library
-    app.state.production = Production(
-        library, min_score=float(os.environ.get("WHERE_USED_MIN_SCORE", "0.75")),
-        asset_min_score=float(os.environ.get("SIMILAR_ASSET_MIN_SCORE", "0.75")))
+    app.state.assets = Assets(library, asset_min_score=float(os.environ.get("SIMILAR_ASSET_MIN_SCORE", "0.75")))
     app.state.ai = Sparks()
     app.state.auth = MStash.from_env()
     try:
@@ -104,17 +107,16 @@ def is_https(request: Request) -> bool:
 
 
 # Billable work, metered per member per hour (0 = unlimited). Gemini drafts are the expensive kind;
-# Voyage embeds every save and every search by words, by drawing, or for look-alikes.
+# Voyage embeds every save and every search by words, by drawing, or by picture (look-alikes reuse stored vectors).
 AI_BUDGET = Budget("ai", "AI drafts", int(os.environ.get("INKLING_AI_PER_HOUR", "60")))
 EMBED_BUDGET = Budget("embeds", "saves and searches", int(os.environ.get("INKLING_EMBEDS_PER_HOUR", "600")))
 _ID = r"[0-9a-fA-F-]{36}"
 METERED = [
-    (AI_BUDGET, "POST", re.compile(r"/api/(animate|sparks/(strokes|sketch|guide|motion|direct|refine|refine/ideas|code|picture|rig)|tags/suggest|describe|assets/" + _ID + r"/(rig|variations(/plan)?))")),
-    (EMBED_BUDGET, "POST", re.compile(r"/api/(drawings|assets|assets/similar|shots|search/sketch|search/code|shots/" + _ID + r"/(sync/" + _ID + r"|link|share))")),
-    (EMBED_BUDGET, "PUT", re.compile(r"/api/(assets|shots)/" + _ID)),
-    (EMBED_BUDGET, "GET", re.compile(r"/api/(search|assets/" + _ID + r"/where-used)")),
+    (AI_BUDGET, "POST", re.compile(r"/api/(sparks/(idea|reference|moment|sketch|refine)|describe|assets/" + _ID + r"/variations(/plan)?)")),
+    (EMBED_BUDGET, "POST", re.compile(r"/api/(assets|assets/similar|assets/search|import)")),
+    (EMBED_BUDGET, "PUT", re.compile(r"/api/assets/" + _ID)),
 ]
-QUERY_SEARCH = re.compile(r"/api/(assets|shots|frames|find)")  # vector search only when there's a ?q=
+QUERY_SEARCH = re.compile(r"/api/assets")  # vector search only when there's a ?q=
 
 
 def budget_for(request: Request) -> Budget | None:
@@ -166,7 +168,12 @@ async def authenticate(request: Request, call_next):
         wait = budget.meter.retry_after(owner)
         return JSONResponse(status_code=429, headers={"Retry-After": str(wait)}, content={
             "detail": f"You've used this hour's {budget.limit} {budget.label}. More in {wait_text(wait)}."})
-    response = await call_next(request)
+    # Pixel layers resolve through the member's own store, for this request only: no render can reach another library.
+    rasters = RASTERS.set(request.app.state.assets.scoped(owner).raster_image)
+    try:
+        response = await call_next(request)
+    finally:
+        RASTERS.reset(rasters)
     if budget and response.status_code < 400:
         budget.meter.record(owner)
     return response
@@ -182,17 +189,17 @@ async def auth_unavailable(request: Request, exc: AuthUnavailable) -> JSONRespon
     return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
-def prod(request: Request) -> Production:
-    """This member's view of assets, scenes, and frames."""
-    return request.app.state.production.scoped(request.state.owner)
+def assets(request: Request) -> Assets:
+    """This member's view of their assets."""
+    return request.app.state.assets.scoped(request.state.owner)
 
 
 def lib(request: Request) -> Library:
     return request.app.state.library.scoped(request.state.owner)
 
 
-@app.exception_handler(ProductionError)
-async def production_error(request: Request, exc: ProductionError) -> JSONResponse:
+@app.exception_handler(AssetError)
+async def asset_error(request: Request, exc: AssetError) -> JSONResponse:
     return JSONResponse(status_code=404 if "not found" in str(exc) else 422, content={"detail": str(exc)})
 
 
@@ -219,15 +226,6 @@ async def read_json(request: Request, model: type[BaseModel], limit: int = MAX_B
         ) from exc
 
 
-def optional_tag(tag: str | None) -> str | None:
-    if not tag:
-        return None
-    try:
-        return normalize_tag(tag)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-
-
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health() -> dict:
     return {"status": "ok"}
@@ -237,7 +235,7 @@ def health() -> dict:
 def ready(request: Request) -> dict:
     if boot.phase()["phase"] == "failed":  # say what to fix, without waiting on an unreachable cluster again
         raise HTTPException(503, boot.phase()["detail"])
-    if not request.app.state.library.ready() or not request.app.state.production.ready():
+    if not request.app.state.library.ready() or not request.app.state.assets.ready():
         state = boot.phase()
         raise HTTPException(503, state["detail"] if state["phase"] in ("indexing", "failed") and state["detail"]
                             else "Search indexes aren't ready yet. They're built automatically on start; give it a minute.")
@@ -260,10 +258,10 @@ class Prefs(BaseModel):
 
 def whoami(request: Request) -> dict:
     user = getattr(request.state, "user", None)
-    production = prod(request)
+    mine = assets(request)
     owner = request.state.owner
-    return {"user": {"id": owner, "email": user.email if user else ""}, "library": production.counts(),
-            "demo": production.scoped(DEMO_OWNER).counts()["assets"] > 0,
+    return {"user": {"id": owner, "email": user.email if user else ""}, "library": mine.counts(),
+            "demo": mine.scoped(DEMO_OWNER).counts()["assets"] > 0,
             "budget": {budget.name: budget.status(owner) for budget in (AI_BUDGET, EMBED_BUDGET)}}
 
 
@@ -345,92 +343,35 @@ async def put_prefs(request: Request) -> dict:
 
 @app.post("/api/library/demo")
 async def copy_demo(request: Request) -> dict:
-    """Start from the demo library: a private copy (assets, scenes, frames, versions) that's yours to change."""
-    production = prod(request)
-    have = await run_in_threadpool(production.counts)
-    if have["assets"] or have["scenes"]:
+    """Start from the demo library: a private copy (assets, versions, sparks) that's yours to change."""
+    mine = assets(request)
+    have = await run_in_threadpool(mine.counts)
+    if have["assets"]:
         raise HTTPException(409, "Your library already has work in it, so the demo would get mixed in.")
-    copied = await run_in_threadpool(production.copy_library, DEMO_OWNER)
+    copied = await run_in_threadpool(mine.copy_library, DEMO_OWNER)
     if not copied.get("assets"):
         raise HTTPException(404, "There's no demo library on this server yet. Run the demo seed.")
-    return {"copied": copied, "library": await run_in_threadpool(production.counts)}
+    return {"copied": copied, "library": await run_in_threadpool(mine.counts)}
 
 
 @app.post("/api/library/starter")
 async def add_starter(request: Request) -> dict:
     """The starter pack: ready-made assets copied into your library with their search vectors (no new AI calls)."""
-    production = prod(request)
-    added = await run_in_threadpool(production.add_starter, DEMO_OWNER)
-    return {"added": added, "library": await run_in_threadpool(production.counts)}
+    mine = assets(request)
+    added = await run_in_threadpool(mine.add_starter, DEMO_OWNER)
+    return {"added": added, "library": await run_in_threadpool(mine.counts)}
 
 
-@app.post(
-    "/api/drawings",
-    status_code=201,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/json": {
-                    "schema": {"type": "object"},
-                    "example": {
-                        "title": "My first mark",
-                        "description": "A green dot on a soft sky",
-                        "layers": [
-                            {"name": "Sky", "opacity": 0.5, "strokes": [{
-                                "color": "#7dd3fc", "width": 2, "fill": "#bae6fd",
-                                "points": [{"x": 0, "y": 0}, {"x": 1, "y": 0}, {"x": 1, "y": 0.4},
-                                           {"x": 0, "y": 0.4}, {"x": 0, "y": 0}],
-                            }]},
-                            {"name": "Dot", "strokes": [{
-                                "color": "#086b59", "width": 10,
-                                "points": [{"x": 0.5, "y": 0.5, "pressure": 0.5}],
-                            }]},
-                        ],
-                    },
-                },
-            },
-        },
-    },
-)
-async def save_drawing(request: Request) -> dict:
-    """Save a layered drawing (2 MiB, 12 layers, 1,000 strokes/shapes, 20,000 points maximum).
-
-    A legacy flat ``strokes`` list is accepted and becomes one layer.
-
-    Without tags, Gemini auto-tags it first. A tagging failure never blocks the save;
-    the response then reports ``tags_status: "unavailable"``.
-    """
-    drawing = await read_json(request, Drawing)
-    drawing, status = await auto_tag(request, drawing, drawing.title)
-    saved = await run_in_threadpool(lib(request).save, drawing)
-    return {**saved, "tags_status": status}
-
-
-async def auto_tag(request: Request, doc, title: str):
-    """Gemini tags untagged work before it's embedded. A tagging failure never blocks the save."""
-    if doc.tags:
-        return doc, "provided"
-    try:
-        tags = await run_in_threadpool(
-            request.app.state.ai.suggest_tags,
-            TagRequest(title=title[:120], description=doc.description, layers=doc.layers),
-        )
-        return doc.model_copy(update={"tags": tags}), "auto"
-    except (GeminiError, AIError) as exc:
-        logger.warning("Auto-tagging skipped (%s)", type(exc).__name__)
-        return doc, "unavailable"
-
-
-async def auto_describe(request: Request, doc, title: str, context: str = ""):
-    """Assets and scenes describe and tag themselves: whatever the artist left blank, Gemini writes from the picture,
-    so every save is findable by plain words. What the artist wrote is kept. A failure never blocks the save."""
+async def auto_describe(request: Request, doc, title: str):
+    """Assets describe and tag themselves: whatever the artist left blank, Gemini writes from the picture, so every
+    save is findable by plain words (and its meaning and tags views have something to embed). What the artist
+    wrote is kept. A failure never blocks the save."""
     if doc.tags and doc.description.strip():
         return doc, "provided"
     try:
         meta = await run_in_threadpool(
             request.app.state.ai.describe,
-            TagRequest(title=title[:120], description=doc.description, layers=doc.layers), context,
+            TagRequest(title=title[:120], description=doc.description, layers=doc.layers),
         )
     except (GeminiError, AIError) as exc:
         logger.warning("Auto-describing skipped (%s)", type(exc).__name__)
@@ -443,18 +384,6 @@ async def auto_describe(request: Request, doc, title: str, context: str = ""):
     return doc.model_copy(update=update), "auto" if update else "unavailable"
 
 
-def shot_context(shot: Shot) -> str:
-    """What the picture alone can't say about a scene: that it moves, how, and who is in it."""
-    frames = len(shot.frames) + 1
-    bits = [f"an animated scene, {frames / shot.fps:.0f} seconds" if frames > 1 else "a still scene"]
-    if shot.motion and (shot.motion.prompt or shot.motion.note):
-        bits.append(f'what happens: "{shot.motion.prompt or shot.motion.note}"')
-    cast = list(dict.fromkeys(layer.name for layer in shot.layers if layer.asset))
-    if cast:
-        bits.append("starring " + ", ".join(cast))
-    return "it is " + "; ".join(bits)
-
-
 @app.post("/api/describe")
 async def describe(request: Request) -> dict:
     """A description and tags for the drawing on the canvas, written by Gemini (nothing is saved)."""
@@ -462,62 +391,45 @@ async def describe(request: Request) -> dict:
     return await run_in_threadpool(request.app.state.ai.describe, tag_request)
 
 
-@app.get("/api/drawings")
-def list_drawings(request: Request, tag: str | None = Query(default=None, max_length=30)) -> dict:
-    return {"items": lib(request).recent(optional_tag(tag))}
+# ---------------------------------------------------------------- AI: inspiration and help, never the artist's replacement
+def spark_png(data_url: str) -> bytes:
+    return base64.b64decode(data_url.split(",", 1)[1])
 
 
-@app.get("/api/tags")
-def list_tags(request: Request) -> dict:
-    return {"items": lib(request).tag_counts()}
-
-
-@app.post("/api/tags/suggest")
-async def suggest_tags(request: Request) -> dict:
-    tag_request = await read_json(request, TagRequest)
-    return {"tags": await run_in_threadpool(request.app.state.ai.suggest_tags, tag_request)}
-
-
-@app.post("/api/sparks/strokes")
-async def spark_strokes(request: Request) -> dict:
-    """Minimal editable strokes for a region; nothing is applied until the artist accepts."""
-    spark = await read_json(request, SparkRequest)
-    return await run_in_threadpool(request.app.state.ai.strokes, spark)
+@app.post("/api/sparks/idea")
+async def spark_idea(request: Request) -> dict:
+    """AI Spark: artist's block? One fresh prompt that fits the canvas and the library (or a pattern Voyage found)."""
+    body = await read_json(request, IdeaRequest)
+    mine = assets(request)
+    library = await run_in_threadpool(mine.library_context)
+    idea = await run_in_threadpool(request.app.state.ai.idea, body, library)
+    spark = await run_in_threadpool(lambda: mine.add_spark("idea", idea["prompt"], note=idea["rule"], why=idea["why"], rule=idea["rule"]))
+    return {**idea, "spark_id": spark["id"]}
 
 
 @app.post("/api/sparks/sketch")
 async def spark_sketch(request: Request) -> dict:
-    """AI drafts a whole layer in blue pencil from a few words. Returned as a preview; never auto-applied."""
+    """A blue-pencil start for a spark: simple strokes on their own faint layer. A preview; never auto-applied."""
     sketch = await read_json(request, SketchRequest)
     return await run_in_threadpool(request.app.state.ai.sketch, sketch)
 
 
-@app.post("/api/sparks/direct")
-async def spark_direct(request: Request) -> dict:
-    """AI pitches a few short shots for what's on the canvas: who moves, where, and what they do."""
-    direct = await read_json(request, DirectRequest)
-    return await run_in_threadpool(request.app.state.ai.direct, direct)
+@app.post("/api/sparks/reference")
+async def spark_reference(request: Request) -> dict:
+    """AI Reference: a part the artist needs ("a left fist"), drawn in the style of their layer. A preview."""
+    body = await read_json(request, ReferenceRequest)
+    result = await run_in_threadpool(request.app.state.ai.reference, body)
+    spark = await run_in_threadpool(lambda: assets(request).add_spark("reference", body.prompt, note=result["note"], png=spark_png(result["image"])))
+    return {**result, "spark_id": spark["id"]}
 
 
-@app.post("/api/sparks/motion")
-async def spark_motion(request: Request) -> dict:
-    """AI choreographs a short clip as keyframes for the artist's own layers. A preview; nothing is applied."""
-    motion = await read_json(request, MotionRequest)
-    return await run_in_threadpool(request.app.state.ai.motion, motion)
-
-
-@app.post("/api/sparks/code")
-async def spark_code(request: Request) -> dict:
-    """AI writes (or revises) a Lab sketch: p5.js over the artist's own strokes. It runs sandboxed, in the browser."""
-    code = await read_json(request, CodeRequest)
-    return await run_in_threadpool(request.app.state.ai.code_sketch, code)
-
-
-@app.post("/api/sparks/refine/ideas")
-async def spark_refine_ideas(request: Request) -> dict:
-    """A few short prompts this drawing could use next: the artist taps one, or edits it first."""
-    ideas = await read_json(request, RefineIdeasRequest)
-    return {"ideas": await run_in_threadpool(request.app.state.ai.refine_ideas, ideas)}
+@app.post("/api/sparks/moment")
+async def spark_moment(request: Request) -> dict:
+    """AI Moment: the drawing, untouched, inside an AI backdrop or situation. A preview."""
+    body = await read_json(request, MomentRequest)
+    result = await run_in_threadpool(request.app.state.ai.moment, body)
+    spark = await run_in_threadpool(lambda: assets(request).add_spark("moment", body.prompt, note=result["note"], png=spark_png(result["image"])))
+    return {**result, "spark_id": spark["id"]}
 
 
 @app.post("/api/sparks/refine")
@@ -527,155 +439,69 @@ async def spark_refine(request: Request) -> dict:
     return await run_in_threadpool(request.app.state.ai.refine, refine)
 
 
-def failure_text(exc: Exception) -> tuple[int, str]:
-    """The same plain answers the exception handlers give, for errors raised mid-stream."""
-    if isinstance(exc, GeminiError):
-        logger.error("Gemini failure while animating (%s %s)", type(exc).__name__, exc.code)
-        return (429, "Gemini is busy. Wait a moment and try again.") if exc.code == 429 else (
-            503, "Gemini is unavailable. Check GEMINI_API_KEY and service access.")
-    if isinstance(exc, AIError):
-        return (503 if isinstance(exc, AIUnavailable) else 502), str(exc)
-    if isinstance(exc, ProductionError):
-        return 422, str(exc)
-    logger.error("Service failure while animating (%s)", type(exc).__name__)
-    return 503, "Atlas or Voyage is unavailable. Check credentials, indexes, and service access."
+@app.get("/api/sparks/{spark_id}/image")
+def spark_image(request: Request, spark_id: UUID) -> Response:
+    png = assets(request).spark_png(str(spark_id))
+    if png is None:
+        raise HTTPException(404, "Spark not found.")
+    return Response(base64.b64decode(png), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
 
-@app.post("/api/animate")
-async def animate(request: Request) -> StreamingResponse:
-    """Pitch and choreograph an editable preview, streaming progress and errors."""
-    body = await read_json(request, AnimateRequest)
-    ai = request.app.state.ai
-
-    def lines():
-        try:
-            for item in director.run(ai, body):
-                yield json.dumps(item) + "\n"
-        except Exception as exc:  # the response has started: report it in-band
-            status, detail = failure_text(exc)
-            yield json.dumps({"type": "error", "status": status, "detail": detail}) + "\n"
-
-    return StreamingResponse(lines(), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+@app.delete("/api/sparks/{spark_id}", status_code=204)
+def delete_spark(request: Request, spark_id: UUID) -> Response:
+    assets(request).delete_spark(str(spark_id))
+    return Response(status_code=204)
 
 
-@app.post("/api/sparks/picture")
-async def picture(request: Request) -> dict:
-    """A new asset from words: AI draws clean line art; the studio traces it into editable strokes."""
-    body = await read_json(request, PictureRequest)
-    return await run_in_threadpool(request.app.state.ai.picture, body)
+@app.get("/api/patterns")
+def library_patterns(request: Request) -> dict:
+    """What Voyage notices across the library: twins, look-alikes with different meanings, one idea drawn two ways,
+    themes and their gaps, loners. Compares the vectors every asset already has: zero embeddings."""
+    return assets(request).patterns()
 
 
-@app.post("/api/sparks/guide")
-async def spark_guide(request: Request) -> dict:
-    """A refined, transparent trace guide for a region (never saved into the drawing)."""
-    spark = await read_json(request, SparkRequest)
-    return await run_in_threadpool(request.app.state.ai.guide, spark)
+def query_picture(data_url: str) -> PILImage.Image:
+    """A reference picture from the studio (a photo, a scan, someone else's sketch), checked and flattened on white."""
+    try:
+        picture = PILImage.open(io.BytesIO(base64.b64decode(data_url.split(",", 1)[1], validate=True)))
+        picture.load()
+    except (ValueError, OSError, UnidentifiedImageError) as exc:
+        raise HTTPException(422, "That picture couldn't be read. Try a PNG, JPEG, or WebP.") from exc
+    if picture.width * picture.height > 16_000_000:
+        raise HTTPException(422, "That picture is too large.")
+    picture.thumbnail((1024, 1024))
+    flat = PILImage.new("RGB", picture.size, "white")
+    flat.paste(picture.convert("RGBA"), mask=picture.convert("RGBA").getchannel("A"))
+    return flat
 
 
-@app.get("/api/search")
-def search(
-    request: Request,
-    q: str = Query(min_length=1, max_length=500),
-    tag: str | None = Query(default=None, max_length=30),
-) -> dict:
-    query = q.strip()
-    if not query:
-        raise HTTPException(422, "Enter a search query.")
-    return {"items": lib(request).search(query, optional_tag(tag))}
-
-
-def find_drawing(request: Request, drawing_id: UUID) -> dict:
-    record = lib(request).get(str(drawing_id))
-    if record is None:
-        raise HTTPException(404, "Drawing not found.")
-    return record
-
-
-def code_query():
-    # A fresh Query per parameter: one shared instance makes FastAPI bind them all to the same input.
-    return Query(default=None, pattern=CODE_PATTERN)
-
-
-def status_query(status: str | None) -> str | None:
-    if status and status != "open" and status not in SHOT_STATUSES:
-        raise HTTPException(422, f"status must be open or one of {', '.join(SHOT_STATUSES)}.")
-    return status or None
-
-
-@app.post("/api/search/sketch")
-async def search_by_sketch(request: Request) -> dict:
-    """Search with a drawing instead of words: assets match its cropped ink; scenes, frames, and ideas
-    match the whole canvas (where things sit matters there)."""
-    body = await read_json(request, SketchSearch)
+@app.post("/api/assets/search")
+async def search_perspectives(request: Request) -> dict:
+    """One query, every perspective. Words, a sketch, and a reference picture (any mix) become ONE interleaved
+    Voyage embedding, searched against each asset's four vectors (whole, look, meaning, tags) and blended with
+    reciprocal rank fusion. Or pass ``asset_id``: its own stored vectors are the query, view for view (no embedding)."""
+    body = await read_json(request, AssetSearch, MAX_SEARCH_BODY)
+    mine = assets(request)
+    where = mine.filters(body.type, hand_min=body.hand_min, color=body.color)
+    if body.asset_id:
+        return await run_in_threadpool(lambda: mine.perspectives(asset_id=body.asset_id, where=where, limit=body.limit))
+    inputs: list = []
+    kinds = []
     visible = [layer for layer in body.layers if layer.visible]
-    production = prod(request)
-    started = time.perf_counter()
-    if body.scope == "asset":
-        crop = ink_crop(visible)
-        items = await run_in_threadpool(production.search_assets, crop[0], asset_type=body.asset_type)
-    else:
-        picture = render_image(visible)
-        if body.scope == "frame" and body.animated:
-            items = await run_in_threadpool(production.find_frames, picture, animated=True)
-        else:
-            run = {"shot": production.search_shots, "frame": production.find_frames,
-                   "idea": lib(request).search}[body.scope]
-            items = await run_in_threadpool(run, picture)
-    # One Voyage embedding of the drawing, then one Atlas vector search: the receipt the studio shows.
-    return {"items": items, "timing": {"ms": round((time.perf_counter() - started) * 1000), "embeddings": 1}}
+    if body.layers:
+        inputs.append(ink_crop(visible)[0])
+        kinds.append("sketch")
+    if body.image:
+        inputs.append(query_picture(body.image))
+        kinds.append("picture")
+    if body.text:
+        inputs.append(body.text)
+        kinds.append("words")
+    found = await run_in_threadpool(lambda: mine.perspectives(inputs=inputs, where=where, limit=body.limit))
+    return {**found, "query": kinds}
 
 
-@app.post("/api/search/code")
-async def search_code(request: Request) -> dict:
-    """Find scenes by code: Atlas Automated Embedding (a Voyage code model) ranks every scene's saved sketch."""
-    body = await read_json(request, CodeSearch)
-    return await run_in_threadpool(prod(request).search_code, body.code)
-
-
-@app.get("/api/find")
-def find(request: Request, q: str = Query(min_length=1, max_length=500)) -> dict:
-    """Search everything by meaning: one Voyage embedding, three Atlas vector searches (drawings, animations, frames)."""
-    query = q.strip()
-    if not query:
-        raise HTTPException(422, "Enter a search query.")
-    return prod(request).find_everywhere(query)
-
-
-@app.get("/api/frames")
-def list_frames(request: Request, q: str = Query(default="", max_length=500), asset_id: UUID | None = None,
-                project: str | None = code_query(), sequence: str | None = code_query(),
-                status: str | None = Query(default=None), animated: bool = False) -> dict:
-    """Every frame of every scene: search by words, filter by a placed asset or metadata, or browse the latest."""
-    return {"items": prod(request).find_frames(
-        q.strip() or None, asset_id=str(asset_id) if asset_id else None,
-        project=project, sequence=sequence, status=status_query(status), **({"animated": True} if animated else {}))}
-
-
-@app.get("/api/drawings/{drawing_id}/image")
-def drawing_image(request: Request, drawing_id: UUID) -> Response:
-    record = find_drawing(request, drawing_id)
-    return Response(
-        base64.b64decode(record["png"]), media_type="image/png",
-        headers={"Cache-Control": "private, max-age=3600"},
-    )
-
-
-@app.get("/api/drawings/{drawing_id}")
-def get_drawing(request: Request, drawing_id: UUID) -> dict:
-    record = find_drawing(request, drawing_id)
-    return {
-        "id": record["id"],
-        "title": record["title"],
-        "description": record["description"],
-        # Drawings saved before layers existed have a flat stroke list.
-        "layers": record.get("layers") or [
-            {"name": "Layer 1", "visible": True, "opacity": 1.0, "strokes": record.get("strokes", [])}],
-        "tags": record.get("tags", []),
-    }
-
-
-# ---------------------------------------------------------------- production: assets & shots
+# ---------------------------------------------------------------- assets
 def png_response(record: dict) -> Response:
     return Response(base64.b64decode(record["png"]), media_type="image/png",
                     headers={"Cache-Control": "private, max-age=3600"})
@@ -691,23 +517,81 @@ async def create_asset(request: Request) -> dict:
     """Save a reusable asset (version 1). A blank description or tags are written by AI from the picture."""
     asset = await read_json(request, Asset)
     asset, status = await auto_describe(request, asset, asset.name)
-    return {**await run_in_threadpool(prod(request).save_asset, asset), "tags_status": status}
+    return {**await run_in_threadpool(assets(request).save_asset, asset), "tags_status": status}
 
 
 @app.put("/api/assets/{asset_id}")
 async def update_asset(request: Request, asset_id: UUID) -> dict:
-    """Save a new version of an asset. Shots that placed an older version are flagged as outdated."""
+    """Save a new version of an asset (every version is kept, and exportable)."""
     asset = await read_json(request, Asset)
     asset, status = await auto_describe(request, asset, asset.name)
-    saved = await run_in_threadpool(prod(request).save_asset, asset, str(asset_id))
+    saved = await run_in_threadpool(assets(request).save_asset, asset, str(asset_id))
     return {**saved, "tags_status": status}
+
+
+# ---------------------------------------------------------------- ingest: Inkling as the asset brain beside your tools
+@app.exception_handler(ingest.IngestError)
+async def ingest_error(request: Request, exc: ingest.IngestError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.get("/api/rasters/{raster_id}")
+def raster(request: Request, raster_id: str = Path_(pattern=RASTER_ID)) -> Response:
+    """An imported layer's pixels. Content-addressed, so a browser can keep it forever."""
+    data = assets(request).raster_png(raster_id)
+    if data is None:
+        raise HTTPException(404, "Layer pixels not found.")
+    return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.post("/api/import", status_code=201)
+async def import_file(request: Request) -> dict:
+    """Bring in a file from the artist's own tools (PSD, OpenRaster, PNG, JPEG, WebP) as an asset, every layer's pixels
+    exactly as painted: named, described, embedded four ways, and searchable. Send the raw file as the body and its name
+    in ``X-Filename``. The same file name again makes the asset's next version (``status: "version"``), keeping the
+    layers drawn in Inkling on top; an unchanged file changes nothing (``status: "unchanged"``)."""
+    filename = urllib.parse.unquote(request.headers.get("x-filename", "")).replace("/", "_").replace("\\", "_").strip()[:200] or "artwork"
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > ingest.MAX_FILE:
+            raise HTTPException(413, f"That file is over {ingest.MAX_FILE // (1024 * 1024)} MB.")
+    parsed = await run_in_threadpool(ingest.read, filename, bytes(body))
+    mine = assets(request)
+    layers = await run_in_threadpool(mine.ingest_layers, parsed)
+    previous = await run_in_threadpool(mine.find_imported, filename)
+    source = ImportSource(file=filename, format=parsed.format, width=parsed.width, height=parsed.height, layers=parsed.file_layers)
+    report = {"format": parsed.format, "layers": len(layers), "file_layers": parsed.file_layers, "width": parsed.width, "height": parsed.height}
+    stamp = datetime.now(timezone.utc).isoformat()
+    detail = f"{filename}: {len(layers)} layer{'s' if len(layers) != 1 else ''} ({parsed.format.upper()}, {parsed.width}\u00d7{parsed.height})"
+    if previous:
+        if pixel_signature(previous["layers"]) == pixel_signature(layers):
+            return {"status": "unchanged", "asset": asset_summary(previous), "imported": report}
+        # Layers drawn in Inkling (no imported pixels) stay, on top of the file's new pixels.
+        kept = [Layer.model_validate(layer) for layer in previous["layers"] if not layer.get("raster")]
+        stack = (layers + kept)[-MAX_LAYERS:]
+        asset = Asset(name=previous["name"], type=previous["type"], description=previous.get("description", ""), tags=previous.get("tags", []),
+                      layers=stack, source=source, history=[HistoryEvent(at=stamp, by="artist", action="Re-imported", detail=detail)])
+        saved = await run_in_threadpool(mine.save_asset, asset, previous["id"])
+        return {"status": "version", "asset": saved, "imported": {**report, "kept": len(kept)}}
+    name = name_from_file(filename)
+    meta = {"name": name, "type": "prop", "description": "", "tags": []}
+    try:  # Gemini names (if the file name says nothing), types, describes, and tags it from the pixels
+        meta = {**meta, **await run_in_threadpool(request.app.state.ai.describe, TagRequest(title=name, layers=layers))}
+        meta["name"] = name or meta["name"]
+    except (GeminiError, AIError) as exc:
+        logger.warning("Describing an import skipped (%s)", type(exc).__name__)
+    asset = Asset(name=(meta["name"] or "Imported artwork")[:80], type=meta["type"], description=meta["description"], tags=meta["tags"],
+                  layers=layers, source=source, history=[HistoryEvent(at=stamp, by="artist", action="Imported", detail=detail)])
+    saved = await run_in_threadpool(mine.save_asset, asset)
+    return {"status": "new", "asset": saved, "imported": report}
 
 
 @app.post("/api/assets/similar")
 async def similar_assets(request: Request) -> dict:
     """Existing assets that look like this drawing (checked before saving a new asset)."""
     body = await read_json(request, LayersRequest)
-    return {"items": await run_in_threadpool(prod(request).similar_to, body.layers)}
+    return {"items": await run_in_threadpool(assets(request).similar_to, body.layers)}
 
 
 @app.get("/api/assets")
@@ -717,11 +601,11 @@ def list_assets(request: Request, q: str = Query(default="", max_length=500),
     """Assets by words, or latest first; filter by type, by hand share (art math), and by color family."""
     if type and type not in ASSET_TYPES:
         raise HTTPException(422, f"type must be one of {', '.join(ASSET_TYPES)}.")
-    return {"items": prod(request).list_assets(q.strip(), type, hand_min=hand_min, color=color)}
+    return {"items": assets(request).list_assets(q.strip(), type, hand_min=hand_min, color=color)}
 
 
 def find_asset(request: Request, asset_id: UUID) -> dict:
-    record = prod(request).get_asset(str(asset_id))
+    record = assets(request).get_asset(str(asset_id))
     if record is None:
         raise HTTPException(404, "Asset not found.")
     return record
@@ -729,59 +613,28 @@ def find_asset(request: Request, asset_id: UUID) -> dict:
 
 @app.get("/api/assets/{asset_id}")
 def get_asset(request: Request, asset_id: UUID) -> dict:
+    """The asset, editable, with its lineage (the asset it was varied from, and its variations)."""
     record = find_asset(request, asset_id)
-    current = record.get("rig") and record.get("rig_version") == record["version"]
-    return {**editable(record, "name", "type", "description", "tags", "version", "origin", "stats"), **({"rig": record["rig"]} if current else {})}
-
-
-@app.post("/api/assets/{asset_id}/rig")
-async def rig_asset(request: Request, asset_id: UUID, redo: bool = False) -> dict:
-    """How the asset moves: which strokes are its legs, arms, tail, wings, and head, and the joint each turns on.
-    Made once per version (one AI call) and kept with the asset; ?redo=true asks again."""
-    record = find_asset(request, asset_id)
-    if not redo and record.get("rig") and record.get("rig_version") == record["version"]:
-        return {"rig": record["rig"], "version": record["version"]}
-    rig = await run_in_threadpool(request.app.state.ai.rig, [Layer.model_validate(layer) for layer in record["layers"]])
-    await run_in_threadpool(prod(request).store_rig, str(asset_id), record["version"], rig)
-    return {"rig": rig, "version": record["version"]}
-
-
-@app.put("/api/assets/{asset_id}/rig")
-async def keep_rig(request: Request, asset_id: UUID) -> dict:
-    """Keep a rig made in the studio before the asset was saved, if it fits the saved strokes exactly."""
-    body = await read_json(request, KeepRig)
-    record = find_asset(request, asset_id)
-    count = sum(len(layer.get("strokes", [])) for layer in record["layers"] if layer.get("visible", True))
-    if body.rig.strokes != count:
-        raise HTTPException(status_code=409, detail="That rig was made for a different drawing. Rig it again.")
-    rig = body.rig.model_dump()
-    await run_in_threadpool(prod(request).store_rig, str(asset_id), record["version"], rig)
-    return {"rig": rig, "version": record["version"]}
-
-
-@app.post("/api/sparks/rig")
-async def spark_rig(request: Request) -> dict:
-    """Rig a drawing that isn't saved yet (the studio keeps it with the asset on save)."""
-    body = await read_json(request, LayersRequest)
-    return {"rig": await run_in_threadpool(request.app.state.ai.rig, body.layers)}
+    return {**editable(record, "name", "type", "description", "tags", "version", "origin", "stats", "created_at", "updated_at"),
+            "family": assets(request).family(record), "sparks": record.get("sparks", [])}
 
 
 @app.get("/api/assets/{asset_id}/similar")
 def asset_similar(request: Request, asset_id: UUID) -> dict:
-    """Assets and animation frames that look like this asset, ranked by its stored vector: no new embedding."""
-    return prod(request).similar_everywhere(str(asset_id))
+    """More like this, from every perspective: the asset's own stored vectors are the query (no new embedding)."""
+    return assets(request).perspectives(asset_id=str(asset_id))
 
 
 @app.get("/api/assets/{asset_id}/versions")
 def asset_versions(request: Request, asset_id: UUID) -> dict:
     """Every saved version with its art math: the path from first doodle to finished asset."""
     find_asset(request, asset_id)
-    return {"items": prod(request).asset_versions(str(asset_id))}
+    return {"items": assets(request).asset_versions(str(asset_id))}
 
 
 @app.get("/api/assets/{asset_id}/versions/{version}/image")
 def asset_version_image(request: Request, asset_id: UUID, version: int) -> Response:
-    png = prod(request).version_png(str(asset_id), version)
+    png = assets(request).version_png(str(asset_id), version)
     if png is None:
         raise HTTPException(404, "Version not found.")
     return Response(base64.b64decode(png), media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
@@ -808,140 +661,59 @@ async def draw_variation(request: Request, asset_id: UUID) -> dict:
     return await run_in_threadpool(request.app.state.ai.variation, asset, brief)
 
 
-@app.get("/api/assets/{asset_id}/where-used")
-def where_used(request: Request, asset_id: UUID, project: str | None = code_query(), sequence: str | None = code_query(),
-               status: str | None = Query(default=None)) -> dict:
-    """Shots that placed this asset (exact links), then shots with something that looks like it.
-
-    Filters apply before ranking. ``status=open`` means anything not yet approved.
-    """
-    return prod(request).where_used(
-        str(asset_id), project=project, sequence=sequence, status=status_query(status))
-
-
 @app.delete("/api/assets/{asset_id}", status_code=204)
 def delete_asset(request: Request, asset_id: UUID) -> Response:
-    """Delete an asset that no shot uses (placed copies would otherwise lose their link)."""
-    prod(request).delete_asset(str(asset_id))
+    """Delete an asset and its saved versions."""
+    assets(request).delete_asset(str(asset_id))
     return Response(status_code=204)
 
 
-@app.post("/api/shots", status_code=201)
-async def create_shot(request: Request) -> dict:
-    """Save a shot: artwork, placed-asset links, and metadata (described and tagged by AI when left blank)."""
-    shot = await read_json(request, Shot, MAX_SHOT_BODY)
-    shot, status = await auto_describe(request, shot, shot.code, shot_context(shot))
-    return {**await run_in_threadpool(prod(request).save_shot, shot), "tags_status": status}
+# ---------------------------------------------------------------- export: into classic animation software
+class ExportRequest(BaseModel):
+    """Export the drawing on the canvas without saving it first."""
+    model_config = {"extra": "forbid"}
+    name: str = Field(default="Untitled", min_length=1, max_length=80)
+    layers: list[Layer] = Field(min_length=1, max_length=MAX_LAYERS)
 
 
-@app.put("/api/shots/{shot_id}")
-async def replace_shot(request: Request, shot_id: UUID) -> dict:
-    shot = await read_json(request, Shot, MAX_SHOT_BODY)
-    shot, status = await auto_describe(request, shot, shot.code, shot_context(shot))
-    saved = await run_in_threadpool(prod(request).save_shot, shot, str(shot_id))
-    return {**saved, "tags_status": status}
+def export_response(fmt: str, layers: list[Layer], meta: dict, scale: float, trim: bool) -> Response:
+    try:
+        data, media, filename = export(fmt, layers, meta, scale=scale, trim=trim)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return Response(data, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "private, no-store"})
 
 
-@app.patch("/api/shots/{shot_id}")
-async def update_shot(request: Request, shot_id: UUID) -> dict:
-    """Change status or assignee. Metadata only: no artwork changes, so nothing is re-embedded."""
-    update = await read_json(request, ShotUpdate)
-    return await run_in_threadpool(prod(request).update_shot, str(shot_id), update)
+EXPORT_FORMAT = "^(" + "|".join(FORMATS) + ")$"
 
 
-class LinkRequest(BaseModel):
-    asset_id: UUID
-    layer_index: int = Field(ge=0, lt=MAX_LAYERS)
+@app.get("/api/assets/{asset_id}/export.{fmt}")
+def export_asset(request: Request, asset_id: UUID, fmt: str = Path_(pattern=EXPORT_FORMAT), scale: float = Query(default=1, ge=0.25, le=4),
+                 trim: bool = False, version: int | None = Query(default=None, ge=1)) -> Response:
+    """The asset as SVG (vector layers), PSD (layered raster), ORA (OpenRaster), PNG (transparent), or a ZIP of all of
+    them plus per-layer PNGs, the native strokes, and metadata. ``version`` exports any saved version."""
+    record = find_asset(request, asset_id)
+    layers = record["layers"]
+    if version and version != record["version"]:
+        layers = assets(request).version_layers(str(asset_id), version)
+        if layers is None:
+            raise HTTPException(404, "Version not found.")
+    meta = {key: record.get(key) for key in ("id", "name", "type", "description", "tags", "stats", "origin", "history")}
+    meta["version"] = version or record["version"]
+    return export_response(fmt, [Layer.model_validate(layer) for layer in layers], meta, scale, trim)
 
 
-@app.post("/api/shots/{shot_id}/sync/{asset_id}")
-async def sync_asset(request: Request, shot_id: UUID, asset_id: UUID) -> dict:
-    """Update every older placement of an asset in a shot to its latest version (old art kept hidden)."""
-    return await run_in_threadpool(prod(request).sync_asset, str(shot_id), str(asset_id))
-
-
-@app.post("/api/shots/{shot_id}/link")
-async def link_layer(request: Request, shot_id: UUID) -> dict:
-    """Confirm a look-alike: link that layer to the asset so it becomes an exact use."""
-    link = await read_json(request, LinkRequest)
-    return await run_in_threadpool(
-        prod(request).link_layer, str(shot_id), link.layer_index, str(link.asset_id))
-
-
-@app.get("/api/shots")
-def list_shots(request: Request, q: str = Query(default="", max_length=500), project: str | None = code_query(),
-               sequence: str | None = code_query(), status: str | None = Query(default=None),
-               asset_id: UUID | None = None) -> dict:
-    """Scenes by words (vector search) or latest first; ``asset_id`` keeps only the scenes that placed that asset."""
-    return {"items": prod(request).list_shots(
-        q.strip(), project=project, sequence=sequence, status=status_query(status),
-        asset_id=str(asset_id) if asset_id else None)}
-
-
-def find_shot(request: Request, shot_id: UUID) -> dict:
-    record = prod(request).get_shot(str(shot_id))
-    if record is None:
-        raise HTTPException(404, "Shot not found.")
-    return record
-
-
-@app.get("/api/shots/{shot_id}")
-def get_shot(request: Request, shot_id: UUID) -> dict:
-    record = find_shot(request, shot_id)
-    return {**editable(record, "code", "project", "sequence", "status", "assignee", "description", "tags", "assets"),
-            "frames": record.get("frames", []), "fps": record.get("fps", 12), "motion": record.get("motion"), "sketch": record.get("sketch"),
-            "share": prod(request).share_of(str(shot_id))}
-
-
-@app.post("/api/shots/{shot_id}/share")
-async def share_shot(request: Request, shot_id: UUID) -> dict:
-    """A public link to this scene: a looping GIF and a page that explains how it moves."""
-    result = await run_in_threadpool(prod(request).share_shot, str(shot_id))
-    origin = public_origin(request)
-    return {**result, "url": f"{origin}/s/{result['token']}", "gif_url": f"{origin}/s/{result['token']}/clip.gif"}
-
-
-@app.delete("/api/shots/{shot_id}/share", status_code=204)
-def unshare_shot(request: Request, shot_id: UUID) -> Response:
-    prod(request).unshare(str(shot_id))
-    return Response(status_code=204)
-
-
-@app.get("/api/shots/{shot_id}/flipbook.pdf")
-def shot_flipbook(request: Request, shot_id: UUID) -> Response:
-    """A printable flipbook of every frame: cut, stack, staple, flip. Rendered from the saved scene; no AI."""
-    code, pdf = prod(request).flipbook(str(shot_id))
-    return Response(pdf, media_type="application/pdf", headers={
-        "Content-Disposition": f'inline; filename="{code}-flipbook.pdf"', "Cache-Control": "private, no-store"})
-
-
-@app.get("/api/shots/{shot_id}/frames/{frame}/image")
-def frame_image(request: Request, shot_id: UUID, frame: int) -> Response:
-    png = prod(request).frame_png(str(shot_id), frame)
-    if png is None:
-        raise HTTPException(404, "Frame not found.")
-    return Response(base64.b64decode(png), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
-
-
-@app.delete("/api/shots/{shot_id}", status_code=204)
-def delete_shot(request: Request, shot_id: UUID) -> Response:
-    prod(request).delete_shot(str(shot_id))
-    return Response(status_code=204)
+@app.post("/api/export/{fmt}")
+async def export_canvas(request: Request, fmt: str = Path_(pattern=EXPORT_FORMAT), scale: float = Query(default=1, ge=0.25, le=4),
+                        trim: bool = False) -> Response:
+    """Export what's on the canvas right now (no save, no AI, no embedding)."""
+    body = await read_json(request, ExportRequest)
+    return await run_in_threadpool(export_response, fmt, body.layers, {"name": body.name}, scale, trim)
 
 
 # Revalidate the app shell on each load (cheap 304s via ETag) so upgrades never mix stale JS with new HTML.
 REVALIDATE = {"Cache-Control": "no-cache"}
-
-
-@app.get("/api/shots/{shot_id}/image")
-def shot_image(request: Request, shot_id: UUID) -> Response:
-    return png_response(find_shot(request, shot_id))
-
-
-@app.get("/playground", include_in_schema=False)
-def playground() -> FileResponse:
-    """The original animation playground (SVG, canvas, and AI mocap demos)."""
-    return FileResponse(ROOT / "index.html", headers=REVALIDATE)
 
 
 def public_origin(request: Request) -> str:
@@ -960,48 +732,10 @@ def studio(request: Request) -> HTMLResponse:
     return HTMLResponse(page.replace("__ORIGIN__", html.escape(public_origin(request), quote=True)), headers=REVALIDATE)
 
 
-SHARE_TOKEN = re.compile(r"[A-Za-z0-9_-]{12,32}")
-PUBLIC_CACHE = {"Cache-Control": "public, max-age=300"}
-
-
-def public_share(request: Request, token: str, *fields: str) -> dict:
-    """Shared scenes are the one public read: only by unguessable token, only the snapshot."""
-    production = getattr(request.app.state, "production", None)
-    found = production.shared(token, *fields) if production and SHARE_TOKEN.fullmatch(token) else None
-    if found is None:
-        raise HTTPException(404, "This share link doesn't exist (or was turned off).")
-    return found
-
-
-@app.api_route("/s/{token}", methods=["GET", "HEAD"], include_in_schema=False)
-def shared_page(request: Request, token: str) -> HTMLResponse:
-    share = public_share(request, token, "token", "code", "description", "fps", "frames", "motion", "cast", "sketch")
-    return HTMLResponse(share_page(share, public_origin(request)), headers=PUBLIC_CACHE)
-
-
-@app.api_route("/s/{token}/sketch.json", methods=["GET", "HEAD"], include_in_schema=False)
-def shared_sketch(request: Request, token: str) -> dict:
-    """The shared scene's p5.js code, so "Remix in Inkling" can load it into the Lab. The token is the permission."""
-    sketch = public_share(request, token, "sketch", "code").get("sketch")
-    if not sketch:
-        raise HTTPException(404, "This scene has no code to remix.")
-    return {"title": sketch.get("title", ""), "by": sketch.get("by", ""), "code": sketch.get("code", "")}
-
-
-@app.api_route("/s/{token}/clip.gif", methods=["GET", "HEAD"], include_in_schema=False)
-def shared_clip(request: Request, token: str) -> Response:
-    return Response(public_share(request, token, "gif")["gif"], media_type="image/gif", headers=PUBLIC_CACHE)
-
-
-@app.api_route("/s/{token}/poster.png", methods=["GET", "HEAD"], include_in_schema=False)
-def shared_poster(request: Request, token: str) -> Response:
-    return Response(public_share(request, token, "poster")["poster"], media_type="image/png", headers=PUBLIC_CACHE)
-
-
 @app.get("/robots.txt", include_in_schema=False)
 def robots(request: Request) -> Response:
-    """Crawl the front door; the API and private share links stay out of search results."""
-    body = f"User-agent: *\nAllow: /$\nDisallow: /api/\nDisallow: /s/\nSitemap: {public_origin(request)}/sitemap.xml\n"
+    """Crawl the front door; the API stays out of search results."""
+    body = f"User-agent: *\nAllow: /$\nDisallow: /api/\nSitemap: {public_origin(request)}/sitemap.xml\n"
     return Response(body, media_type="text/plain", headers={"Cache-Control": "public, max-age=86400"})
 
 
@@ -1016,22 +750,6 @@ def sitemap(request: Request) -> Response:
 @app.get("/og.png", include_in_schema=False)
 def social_card() -> FileResponse:
     return FileResponse(ROOT / "og.png", media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
-
-
-# The Lab's scripts. The studio inlines them into a sandboxed iframe (opaque origin) whose own policy refuses the
-# network; served on their own, they carry the same policy.
-LAB_FILES = {"inkling-lab.js": "text/javascript", "p5.min.js": "text/javascript", "p5.LICENSE.txt": "text/plain"}
-LAB_POLICY = ("default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; "
-              "font-src data:; connect-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; "
-              "base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-
-
-@app.get("/lab/{name}", include_in_schema=False)
-def lab_file(name: str) -> FileResponse:
-    if name not in LAB_FILES:
-        raise HTTPException(404, "Not part of the Lab.")
-    headers = {**REVALIDATE, "Content-Security-Policy": LAB_POLICY, "X-Content-Type-Options": "nosniff"}
-    return FileResponse(ROOT / "lab" / name, media_type=LAB_FILES[name], headers=headers)
 
 
 # The installable app: manifest, icons, and a service worker that caches only the app shell (never /api/).
