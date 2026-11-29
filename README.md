@@ -8,8 +8,9 @@
 
 **Your pencil makes the art. AI sparks it. Voyage finds the patterns.**
 
-📖 **Read the story:** [Ask the AI for a Plan, Not a Picture](blog-1.md), on how Refine helps an artist without
-ever taking the pencil.
+📖 **Read the stories:** [Ask the AI for a Plan, Not a Picture](blog-1.md), on how Refine helps an artist without
+ever taking the pencil, and [We Built an Animation Studio in Three Days. Then We Deleted It.](blog-2.md), on
+overreaching on purpose and finding the one thing worth keeping.
 
 Inkling is the asset brain for 2D animation (characters, props, backdrops). Its whole world is the asset: making one
 (here, or in the painting app you love, then dropping the PSD in), finding it again, browsing what you've built, and

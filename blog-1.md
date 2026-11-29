@@ -1,219 +1,199 @@
 # Ask the AI for a Plan, Not a Picture
 
-*How Inkling lets AI help an artist without ever taking the pencil.*
+*What happens when you let AI help an artist without handing it the pencil.*
 
 ---
 
-It's 1 a.m. and Maya has been drawing a fox for two hours.
+It's late, and Maya has been drawing the same fox for two hours.
 
-The pose is right. The tail has that lazy curl she wanted. But the head is a wobbly potato, and one ear is a little
-too small. She's tired. She knows exactly what's wrong. She just doesn't want to redraw it.
+You probably know the feeling, even if you've never drawn a fox. The pose finally works. The tail has that lazy curl
+she was chasing all evening. There's a little crooked smile on its face that she didn't plan, and she loves it.
 
-So she does what everyone does now. She asks an AI to fix it: *"make the head rounder."*
+But the head is lumpy. More potato than circle. And the left ear came out a touch too small.
 
-A few seconds later, a fox appears. It's beautiful. Clean lines, perfect circle, lovely ears.
+She knows exactly what's wrong. She's just tired, and she doesn't want to redraw it.
 
-It is also not her fox.
+So she does what a lot of us do now. She types a request into an AI tool: *make the head rounder.*
 
-The tail curl is gone. The pose shifted. The little crooked smile she liked, the one that made it *hers*, has been
-smoothed into a generic grin. Every line on the screen is new. Two hours of drawing, replaced in two seconds.
+A few seconds later, a fox appears. And it's lovely. Clean lines, a perfect round head, two tidy ears.
 
-Maya didn't get help. She got a replacement with a helpful smile.
+Look closer, though. The tail curl is gone. The pose has shifted a little. That crooked smile has been ironed into a
+polite, generic grin. Every single line on the screen is new.
 
-Hold on to that feeling, because it's the whole problem in one moment. And it raises a simple question:
+Nothing is technically *wrong* with it. It's a nice fox.
 
-**What would it look like for AI to help Maya without taking her pencil?**
-
----
-
-## How a great teacher helps
-
-Think about the best art teacher you ever had.
-
-When your drawing was off, they didn't grab your pencil and redraw it. They leaned over your shoulder and *pointed*.
-
-"That's meant to be a circle."
-"This line is shaky. Steady it."
-"The ears could be a bit bigger."
-
-Then they handed it back. **You** made the change. The drawing stayed yours, and you learned something.
-
-A great teacher's gift isn't drawing. It's *judgment*: seeing what's wrong and naming it.
-
-Now notice something about today's AI image models. Judgment is exactly what they're good at. Show one a drawing and
-it can tell you, instantly and usually correctly, that the head is meant to be round, that a line wobbles, that a
-shape was left open.
-
-What they're bad at is restraint. Ask for a fix and they give you a new picture, because a picture is the only thing
-they know how to give.
-
-So what if we asked for something else?
-
-**What if we asked the AI for the teacher's pointing finger, and let plain code be the hand?**
+It's just not hers anymore.
 
 ---
 
-## The trick: number the strokes
+## So what went wrong?
 
-In Inkling, a drawing isn't a photo. It's data. Every line Maya draws is saved as a *stroke*: the exact path her pen
-took, how hard she pressed, the color, the width, and the order she drew it in.
+It's tempting to say the AI got it wrong. But think about what Maya actually asked for. She asked for one small fix.
+What she got was a whole new drawing that happens to include the fix.
 
-That one decision makes everything else possible. Because if every stroke is a separate thing, every stroke can have
-a **name**.
+That's not the AI misbehaving. That's the only thing an image model knows how to give you: a new picture. Ask it to
+change one line, and it repaints every pixel, because pixels are all it has.
 
-When Maya taps **✦ Refine** and types *"rounder head, bigger ears,"* here is what Gemini actually sees:
+And here's the part that stings for artists. Those two hours weren't about the *idea* of a fox. They were about a
+hundred small decisions only Maya made. A picture-in, picture-out tool can't keep those decisions. It can only make
+new ones.
 
-1. A picture of her drawing, with a small violet number on every stroke: S0, S1, S2…
-2. A short list describing each one, something like *"S0: dark green, 41 points, a closed loop, about 210 pixels
-   wide."*
-3. Her request.
-4. One firm rule: **you do not redraw strokes.**
+So let me ask you a question. If you could design the perfect helper for Maya at that moment, what would it do?
 
-Instead, the model must answer in a tiny vocabulary. Eight verbs, no more:
+---
 
-| Verb | Means |
-| --- | --- |
-| `smooth` | Steady a shaky line, keep its shape |
-| `line` | This is meant to be straight |
-| `curve` | This is meant to be one clean arc (a smile, a brow) |
-| `circle` | This is meant to be a circle (a head, an eye) |
-| `ellipse` | This is meant to be an oval (a body, an egg) |
-| `close` | This shape has a small gap. Close it |
-| `delete` | A stray speck or a doubled line |
-| `transform` | Move, scale, or turn a group of strokes together |
+## Think about your best teacher
 
-So for Maya's fox, the AI doesn't send back a fox. It sends back a sentence. Something like:
+Picture the best teacher you ever had. Art, music, writing, it doesn't matter.
+
+When your work was off, did they take it from you and redo it?
+
+Probably not. More likely they leaned over your shoulder and pointed. *That's meant to be a circle. This line is a
+little shaky. The ears could be bigger.* Then they handed it back, and you made the changes.
+
+The work stayed yours. And you understood why it got better.
+
+That's the thing about good teachers. Their gift isn't doing the work. It's *seeing* what's off and naming it
+clearly.
+
+Now here's the interesting part. Seeing what's off is exactly what modern AI is good at. Show one a drawing and it can
+tell you, fast and usually right, that the head is meant to be round or that a shape was left open.
+
+What it's bad at is stopping there.
+
+So what if we only asked it for the pointing finger? And let something else be the hand?
+
+---
+
+## Giving every line a name
+
+That's what we built in Inkling, and it starts with one small decision.
+
+In Inkling, a drawing isn't stored as a picture. Every line Maya draws is saved as a *stroke*: the path her pen
+traveled, how hard she pressed, the color, the width, the order she drew it in.
+
+Once every line is its own thing, every line can have a name. S0, S1, S2, and so on.
+
+So when Maya taps **Refine** and types *rounder head, bigger ears*, the AI sees her drawing with a small number on
+each stroke, plus a short description of each one. And it gets one rule it isn't allowed to break: **don't redraw
+anything.**
+
+Instead, it has to answer using a handful of plain verbs. Smooth this. This is meant to be a line, or a curve, or a
+circle, or an oval. Close this gap. Remove this stray mark. Move, scale, or turn these together.
+
+So it doesn't send back a fox. It sends back something that reads like a note from a teacher:
 
 ```
 circle(S0) · smooth(S3) · transform(S1, S2, ×1.3)
 ```
 
-*"The head is meant to be a circle. Steady the tail line. Make both ears 30% bigger."*
-
-That's the teacher's pointing finger, written down.
+In plain words: *the head should be a circle, steady the tail line, make both ears about a third bigger.*
 
 ---
 
-## Then the studio does the drawing
+## Then the studio picks up the pencil
 
-Now plain, boring, predictable code takes over.
+Now ordinary, predictable code takes over. No guessing, no imagination.
 
-It takes Maya's actual stroke S0, the one she drew, with her pressure and her color, and fits it to a true circle.
-It runs a gentle smoothing pass over S3, keeping the ends exactly where she put them. It scales S1 and S2 together
-around their center, so the ears grow together, right where they are.
+It takes Maya's actual head stroke, with her pressure and her color, and fits it to a true circle. It gently steadies
+the tail line while keeping both ends exactly where she put them. It scales the two ears together, right where they
+are.
 
-Everything the plan didn't mention, which is most of the drawing, is untouched. Not "similar." *Untouched.* The tail
-curl is still there. The crooked smile is still there.
+And everything the note didn't mention? It isn't "redrawn to look the same." It's simply left alone. The tail curl is
+still there. So is the crooked smile.
 
-Then Inkling shows her a **preview**. Nothing has changed yet.
+Then Inkling shows her a preview. Nothing has changed yet.
 
 <p align="center"><img src="docs/screenshots/04b-refine.png" alt="Refine previews the plan circle(S0): the head becomes round, everything else stays as drawn" width="620"></p>
 
-The bar at the bottom shows the plan itself, as code. Maya has four choices:
+The note itself sits right there at the bottom of the screen. She can keep it, hold a button to flip back and forth
+between before and after, ask for another try, or skip it entirely. If she keeps it and changes her mind a minute
+later, one undo puts everything back.
 
-- **Keep it** (press Enter).
-- **Hold to compare**: press and hold, and the preview steps aside so she sees her original.
-- **↻**: another try.
-- **Skip** (press Esc): nothing happened.
-
-If she keeps it and changes her mind a minute later, one **Undo** brings her layer back exactly as it was.
-
-And she never stopped drawing. Refine works in the background. Anything she draws while it thinks is kept, too.
+And she never had to stop drawing. Refine works quietly in the background, and anything she draws while it thinks
+stays put.
 
 ---
 
-## Why a plan beats a picture
+## Why does a note work better than a picture?
 
-This sounds like a small technical choice. It isn't. It changes the relationship between the artist and the machine
-in five ways.
+It sounds like a small technical choice. But sit with it for a second, and you'll see it changes how the whole thing
+feels.
 
-### 1. Your lines survive
+**Her lines survive.** A new picture replaces everything, even the parts that look the same. A note only touches the
+lines it names.
 
-When an AI returns a picture, every pixel is new, even the ones that look the same. When it returns a plan, only
-the strokes it names are touched. Everything else is your original data, exactly as you drew it.
+**She can read what happened.** When an AI hands you a new picture, you're left squinting at two images trying to
+spot the difference. A note takes two seconds to read. If it wanted to delete her favorite line, she'd see it right
+there, before anything happened.
 
-### 2. You can read what it did
+**It can't run off.** Because the answer is a short list of known verbs, the studio can check it first. Unknown verbs
+get ignored. Scaling stays between half and double. Turning stays under 60 degrees. And if a "cleanup" tries to remove
+most of the drawing, the studio simply refuses. Cleaning up should never mean erasing.
 
-A new picture is a black box. You can only compare it by squinting. A plan is a sentence you can read in two seconds:
-*circle the head, smooth the tail, bigger ears.* If the AI wanted to delete your favorite line, you'd see it, right
-there in the plan, before anything happened.
+**It's honest about who did what.** Any line Refine reshapes or adds is marked as touched by AI, and that mark travels
+with the drawing into every save and every export. A small meter on the canvas shows how much is her hand. The lines
+it left alone are, plainly and provably, hers.
 
-### 3. It can't run wild
-
-Because the answer is a short list of known verbs, the studio can check every edit before running it:
-
-- Unknown verbs are thrown away.
-- Edits that point at strokes that don't exist are thrown away.
-- Scaling is limited to between half and double. Turning is limited to 60 degrees.
-- A "cleanup" that tries to delete most of the drawing is refused. Cleaning up should never mean erasing.
-
-You can't put guardrails like that on a picture. You can on a plan.
-
-### 4. It's honest about who made what
-
-Every stroke Refine reshapes or adds is quietly marked as *touched by AI*, and that mark stays with it forever: on
-the canvas meter that shows how much is your hand, in the asset's history, and in every export. Strokes it left alone
-stay plainly, provably yours. No guessing, no "mostly hand-drawn" vibes. It's arithmetic.
-
-### 5. The right tool does each job
-
-Here's the quiet principle underneath it all. AI models are brilliant at **judgment**: *that's meant to be round.*
-Code is brilliant at **precision**: *here is a perfect circle through those exact points.* Asking one system to do
-both is how you get beautiful pictures that aren't yours.
-
-So we split the work. The model decides *what* should change. The studio's geometry decides *how*. Each does the job
-it's best at, and neither reaches into the other's job.
+**Each side does what it's good at.** The AI is great at judgment: *that's meant to be round.* Code is great at
+precision: *here's a perfect circle through those exact points.* When you ask one system to do both, you get a
+beautiful picture that isn't yours. When you split the work, you get her drawing, only better.
 
 ---
 
-## One idea, everywhere
+## Once you see it, you see it everywhere
 
-Once you see "AI points, the artist decides," you start building everything that way. Every AI feature in Inkling
-follows the same rule:
+That one idea, AI points and the artist decides, ended up shaping everything else we built.
 
-- **💡 Spark.** Stuck? AI suggests *one thing to draw*, with a reason it fits your library. It doesn't draw it. You do.
-- **✋ Reference.** Need to see a left fist? AI draws just that part, in your style, *beside* your drawing on its own
-  layer. A reference to look at, not a replacement for what you drew.
-- **🎬 Moment.** Want to see your character on a stormy pier? AI paints the scene, then Inkling pastes *your own
-  pixels* back on top, so your lines are never redrawn.
-- **◎ Patterns.** Voyage AI notices that your rocket set has no background yet, or that two of your designs are too
-  easy to confuse. It points. You decide what to make.
+When Maya is stuck staring at a blank page, **Spark** suggests one thing to draw and tells her why it might fit. It
+doesn't draw it. She does.
 
-And the paper itself is protected. On a wide screen, every AI panel lives in its own rail *beside* the canvas, never
-on top of your drawing. The page is yours. AI waits in its lane.
+When she needs to see what a left fist looks like from the front, **Reference** draws just that one part, in her
+style, off to the side of her drawing. Something to look at, not something that replaces what she made.
 
----
+When she wants to see her fox on a rainy pier, **Moment** paints the scene, then puts her own original lines back on
+top, untouched.
 
-## What it can't do (yet)
-
-Honesty matters here, so let's be clear about the limits.
-
-- **Eight verbs is a small vocabulary.** Refine can round, straighten, steady, close, tidy, and resize. It can't
-  invent a new pose. That's on purpose, but it means some requests come back with *"nothing to change there."*
-- **The AI can pick the wrong verb.** Sometimes it'll call a lumpy shape a circle when you meant a lumpy shape. That's
-  exactly why every plan is a preview first, and why "Hold to compare" exists.
-- **It only works on strokes.** If you brought in a painted PSD from Photoshop or Procreate, its pixels stay exactly
-  as painted. Refine can tidy what you draw on top, but it won't repaint your painting.
-
-These are the trade-offs of a tool that refuses to take the pencil. We think they're the right ones.
+Even the screen respects it. On a wide screen, all the AI tools open in a panel *beside* the paper. They never cover
+her drawing.
 
 ---
 
-## Back to 1 a.m.
+## What it can't do
 
-Let's give Maya her night back.
+It's worth being honest about the limits.
 
-Same fox. Same wobbly head. She taps **✦ Refine** and types *"rounder head, bigger ears."* She keeps drawing
-whiskers while it thinks.
+A handful of verbs is a small vocabulary, on purpose. Refine can round, straighten, steady, close, tidy, and resize.
+It can't invent a new pose for you. Sometimes it'll tell you there's nothing to change.
 
-A moment later, a preview fades in. The head is round. The ears are bigger. And down in the corner, in plain text:
+It can also pick the wrong verb. It might decide your lumpy shape is meant to be a circle when you liked it lumpy.
+That's exactly why every change is a preview first.
+
+And it only works on lines you've drawn in the studio. If you bring in a painting from another app, its pixels stay
+exactly as you painted them.
+
+We think those are the right trade-offs for a tool that won't take the pencil out of your hand.
+
+---
+
+## Back to Maya
+
+Let's give her the night she deserved.
+
+Same fox. Same lumpy head. She taps Refine, types *rounder head, bigger ears*, and goes back to adding whiskers while
+it thinks.
+
+A moment later, a preview fades in. The head is round. The ears are a little bigger. And at the bottom of the screen,
+in plain text:
 
 ```
 circle(S0) · transform(S1, S2, ×1.3)
 ```
 
-She reads it in a second. Head, ears. Nothing else. She holds **Hold to compare** and flicks between before and
-after, twice, just to be sure. The tail curl is still there. The crooked smile is still there.
+She reads it in a second. Head and ears, nothing else. She holds the compare button and flips back and forth twice,
+just to be sure.
+
+The tail curl is still there. The crooked smile is still there.
 
 She presses Enter.
 
@@ -221,14 +201,7 @@ It's still her fox. It's just the fox she meant to draw.
 
 ---
 
-The best AI for artists isn't the one that draws the best picture. It's the one that knows exactly what's wrong,
-says so in plain words, and then hands the pencil back.
+Maybe the best AI for artists isn't the one that draws the prettiest picture. Maybe it's the one that can see what's
+wrong, say it plainly, and then hand the pencil back.
 
-**Ask the AI for a plan, not a picture.**
-
----
-
-*Inkling is a studio for 2D animation assets: draw them here or bring in your own layered files, refine them with
-AI on your terms, find them again by look, meaning, or a doodle with Voyage AI, and export them to the animation
-software you already use. The code for Refine lives in `backend/ai.py` (the plan) and `studio.js` (`applyEdits`,
-the geometry).*
+Ask it for a plan, not a picture.
