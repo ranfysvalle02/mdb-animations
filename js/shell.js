@@ -218,6 +218,61 @@ function gateStatus(text, error = false) {
   }
 }
 
+// m-stash wants a username; artists shouldn't have to invent one (mirrors backend/auth.py username_for).
+function usernameFor(email) {
+  const base = email.split('@')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20).replace(/^-+|-+$/g, '') || 'artist';
+  const suffix = [...crypto.getRandomValues(new Uint8Array(2))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return `${base}-${suffix}`;
+}
+
+function mstashMessage(error) {
+  if (error.status === 401) return 'That email and password don\u2019t match. Try again, or create an account.';
+  const text = String(error.body?.error || '').trim();
+  if ([400, 413, 422, 429].includes(error.status) && text) return `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/\.$/, '')}.`;
+  return 'The account service had a problem. Try again in a moment.';
+}
+
+async function mstashAccount(client, mode, email, password) {
+  if (mode === 'login') return { token: (await client.login({ email, password })).token, created: false };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return { token: (await client.signup({ email, password, username: usernameFor(email) })).token, created: true };
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      if (error.body?.code !== 'username_taken') break;
+    }
+  }
+  // Already a member: a matching password just signs them in, so nobody gets stuck on the wrong tab.
+  try {
+    return { token: (await client.login({ email, password })).token, created: false };
+  } catch (error) {
+    if (error.status === 401) throw new Error('That email already has an Underdraw studio. Switch to Sign in.');
+    throw error;
+  }
+}
+
+// Sign in from the browser through the m-stash embed (window.mStash), so m-stash limits each artist's own
+// address, then trade the token for Underdraw's HttpOnly session cookie and drop it from page memory.
+// Resolves null when the embed can't be used here (not loaded, or this origin isn't allowed by the app),
+// so the caller falls back to the server-to-server route.
+async function mstashSignIn(mode, email, password) {
+  const client = window.mStash;
+  if (S.authConfig?.mode !== 'mstash' || !client) return null;
+  try {
+    const { token, created } = await mstashAccount(client, mode, email, password);
+    const me = await api('/api/session', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    return { ...me, created };
+  } catch (error) {
+    if (!(window.MStashError && error instanceof window.MStashError)) throw error;
+    if (error.status === 0 || (error.status === 403 && /origin/i.test(error.message))) return null;
+    throw new Error(mstashMessage(error));
+  } finally {
+    client.logout();
+  }
+}
+
 export function showGate(reason = '') {
   S.account = null;
   $('account-button').hidden = true;
@@ -542,7 +597,7 @@ export function initShell() {
     gateStatus(gateMode === 'signup' ? 'Setting up your studio\u2026' : 'Signing you in\u2026');
     const slow = setTimeout(() => gateStatus('Waking the account service (the first sign-in of the day can take ~30 s)\u2026'), 4000);
     try {
-      const me = await api(`/api/auth/${gateMode}`, {
+      const me = await mstashSignIn(gateMode, email, password) ?? await api(`/api/auth/${gateMode}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });

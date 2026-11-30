@@ -21,7 +21,7 @@ services:
       - key: MSTASH_APP_ID
         value: 6b066706e721f4b3abbaee3b
       - key: MSTASH_API
-        value: https://m-stash.onrender.com
+        value: https://m-stash.com
       # Runtime
       - key: MONGODB_DB      # the live library's database (predates the rebrand; changing it starts an empty one)
         value: inkling

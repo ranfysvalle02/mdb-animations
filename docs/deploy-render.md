@@ -7,7 +7,8 @@ About 15 minutes, most of it waiting for the first build.
 browser ──HTTPS──▶ Render (Docker: FastAPI + the studio) ──▶ MongoDB Atlas   (data + 1 vector index: assets, four vector paths each)
                                                          ──▶ Voyage AI       (embeddings)
                                                          ──▶ Gemini          (drafts)
-                                                         ──▶ m-stash         (accounts, server to server)
+                                                         ──▶ m-stash         (verifies sign-in tokens)
+browser ──HTTPS──▶ m-stash (sign-up/login via mstash-embed.js; token traded for an HttpOnly cookie)
 ```
 
 The image is the same one Docker Compose runs locally, and it configures itself: `python -m backend.serve`
@@ -124,5 +125,7 @@ python -m backend.smoke_test   # signs in through m-stash and exercises everythi
   with both providers.
 - **Backups:** turn on Atlas backups (M10+) or scheduled exports.
 - **Your own accounts:** create your own m-stash app and set `MSTASH_APP_KEY` / `MSTASH_APP_ID`, so the
-  user list is yours.
+  user list is yours. Add your site's origin (e.g. `https://your-domain.com`) under **Allowed browser origins**
+  in the m-stash console so the page can sign in directly; other origins (like localhost) quietly fall back to
+  Underdraw's server-to-server `/api/auth/*` routes.
 - **Privacy:** artwork is sent to Voyage and Gemini. Say so in your terms.

@@ -91,9 +91,10 @@ def test_signup_signs_in_a_returning_member_and_explains_a_taken_email():
 
 
 def test_usernames_are_derived_and_valid_for_mstash():
-    for email in ("Ada.Lovelace@x.com", "__@x.com", "9lives@x.com"):
+    for email in ("Ada.Lovelace@x.com", "__@x.com", "9lives@x.com", "abcdefghijklmnopqrs.tuv@x.com"):
         name = username_for(email)
         assert name[0].isalnum() and name[-1].isalnum() and name == name.lower() and len(name) <= 32
+        assert "--" not in name
 
 
 def test_sign_in_attempts_are_throttled_per_address():
@@ -265,6 +266,19 @@ def test_sign_ins_are_also_limited_per_account(signed, monkeypatch):
 def test_the_root_url_is_the_studio(signed):
     assert "underdraw" in signed.get("/").text.lower()
     assert signed.get("/playground").status_code == 404  # the old animation playground is gone
+
+
+def test_the_studio_loads_the_mstash_client_for_the_verifying_app(signed):
+    from backend.auth import OpenAuth
+
+    page = signed.get("/").text
+    assert '<script src="https://m-stash.test/mstash-embed.js" data-app-key="pk_test" defer></script>' in page
+    assert page.index("mstash-embed.js") < page.index("/studio.js")  # window.mStash exists before the app runs
+    signed.app.state.auth.config = lambda: {"mode": "mstash", "api": 'https://x.test"><x-evil', "app": "pk_test"}
+    assert '"><x-evil' not in signed.get("/").text
+    signed.app.state.auth = OpenAuth("tester")
+    page = signed.get("/").text
+    assert "mstash-embed" not in page and "MSTASH_EMBED" not in page
 
 
 def test_only_billable_calls_are_metered():

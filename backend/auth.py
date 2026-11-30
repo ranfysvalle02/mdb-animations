@@ -1,10 +1,13 @@
 """Who is drawing: m-stash accounts, verified server-side, turned into an ``owner`` for every query.
 
-Sign-up and login go through Underdraw's own backend to m-stash, server to server: the bearer token
-never touches browser JavaScript, only an HttpOnly, SameSite=Strict cookie. (``POST /api/session``
-also accepts a token minted elsewhere.) The token is an HS256 JWT signed by m-stash and we don't hold
-its secret, so m-stash's own ``/v1/auth/verify`` decides; the user id comes from its answer, not from
-the token we were handed. Verified tokens are cached briefly so drawing never waits on the network.
+The studio page loads m-stash's browser client (``mstash-embed.js``, publishable key only), signs up or
+logs in directly so m-stash sees each artist's own address, and immediately trades the bearer token for
+an HttpOnly, SameSite=Strict cookie via ``POST /api/session``; the client then forgets it. Where the
+page's origin isn't one of the app's allowed browser origins (e.g. localhost), the page falls back to
+``/api/auth/{signup,login}``, which call m-stash server to server.
+
+The token is an HS256 JWT signed by m-stash and we don't hold its secret, so m-stash's own
+``/v1/auth/verify`` decides; the user id comes from its answer, not from the token we were handed. Verified tokens are cached briefly so drawing never waits on the network.
 
 Scripts inside the container (demo seed, backfill, smoke test setup) may act as a named owner with a
 service key derived from a server-side secret, and only over loopback.
@@ -87,7 +90,7 @@ class MStash:
         key = os.environ.get("MSTASH_APP_KEY", "")
         if not key.startswith("pk_"):
             raise RuntimeError("Set MSTASH_APP_KEY to the m-stash publishable key (pk_...), or UNDERDRAW_AUTH=off for local-only use.")
-        return cls(os.environ.get("MSTASH_API", "https://m-stash.onrender.com"), key, os.environ.get("MSTASH_APP_ID", ""))
+        return cls(os.environ.get("MSTASH_API", "https://m-stash.com"), key, os.environ.get("MSTASH_APP_ID", ""))
 
     def config(self) -> dict:
         return {"mode": "mstash", "api": self.api, "app": self.app_key}
@@ -225,12 +228,12 @@ class OpenAuth:
 
 def username_for(email: str) -> str:
     """m-stash wants a username; artists shouldn't have to invent one. ada.l@x.com -> ada-l-7k2f"""
-    base = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0].lower()).strip("-")[:20] or "artist"
+    base = re.sub(r"[^a-z0-9]+", "-", email.split("@")[0].lower())[:20].strip("-") or "artist"
     return f"{base}-{secrets.token_hex(2)}"
 
 
 class Throttle:
-    """Sign-in attempts per client address (every login leaves from this server, so m-stash sees one IP)."""
+    """Sign-in attempts per client address on the server-side fallback (m-stash sees only this server's IP there)."""
 
     def __init__(self, limit: int = 10, window: float = 300) -> None:
         self.limit, self.window = limit, window

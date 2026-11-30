@@ -17,7 +17,7 @@ x-studio: &studio
     UNDERDRAW_AI_PER_HOUR: ${UNDERDRAW_AI_PER_HOUR:-60}
     UNDERDRAW_EMBEDS_PER_HOUR: ${UNDERDRAW_EMBEDS_PER_HOUR:-600}
     PUBLIC_URL: ${PUBLIC_URL:-}
-    MSTASH_API: ${MSTASH_API:-https://m-stash.onrender.com}
+    MSTASH_API: ${MSTASH_API:-https://m-stash.com}
     MSTASH_APP_KEY: ${MSTASH_APP_KEY:-pk_yHSFykvx0dOwKjY0_RqelF6Cea-ll2j5}
     MSTASH_APP_ID: ${MSTASH_APP_ID:-6b066706e721f4b3abbaee3b}
   init: true

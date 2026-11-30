@@ -856,7 +856,16 @@ def public_origin(request: Request) -> str:
 @app.api_route("/studio", methods=["GET", "HEAD"], include_in_schema=False)
 def studio(request: Request) -> HTMLResponse:
     page = (ROOT / "studio.html").read_text(encoding="utf-8")
+    page = page.replace("<!--MSTASH_EMBED-->", mstash_embed(request.app.state.auth.config()))
     return HTMLResponse(page.replace("__ORIGIN__", html.escape(public_origin(request), quote=True)), headers=REVALIDATE)
+
+
+def mstash_embed(config: dict) -> str:
+    """The m-stash browser client (window.mStash) for the same app the server verifies tokens against."""
+    if config.get("mode") != "mstash":
+        return ""
+    src = html.escape(f"{config['api']}/mstash-embed.js", quote=True)
+    return f'<script src="{src}" data-app-key="{html.escape(config["app"], quote=True)}" defer></script>'
 
 
 @app.get("/robots.txt", include_in_schema=False)

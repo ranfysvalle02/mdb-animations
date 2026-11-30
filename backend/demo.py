@@ -30,7 +30,7 @@ def sign_in(name: str = "underdraw-smoke") -> str:
     The password is derived from a server-side secret, so the account is stable and nothing is committed.
     """
     import hashlib
-    api, key = os.environ.get("MSTASH_API", "https://m-stash.onrender.com"), os.environ["MSTASH_APP_KEY"]
+    api, key = os.environ.get("MSTASH_API", "https://m-stash.com"), os.environ["MSTASH_APP_KEY"]
     email = f"{name}@example.com"
     password = hashlib.sha256(f"{name}:{os.environ['VOYAGE_API_KEY']}".encode()).hexdigest()[:32]
 
