@@ -20,8 +20,9 @@ from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
 from PIL import Image as PILImage, ImageChops, ImageDraw, ImageFilter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from backend import ingest
 from backend.library import CANVAS_HEIGHT, CANVAS_WIDTH, ink_crop, on_paper, png_bytes, render_image, render_sheet
 from backend.models import (
     ASSET_TYPES, MAX_POINTS, MAX_STROKES, IdeaRequest, Layer, MomentRequest, ReferenceRequest, RefineRequest, SketchRequest, Stroke,
@@ -107,10 +108,12 @@ class _Plan(BaseModel):
 
 
 class _VarStroke(BaseModel):
-    color: str
-    width: float
-    fill: str
+    color: str = ""
+    width: float = 0.0
+    fill: str = ""
     points: list[_Point]
+    closed: bool = False
+    taper: bool = False
 
 
 class _Variation(BaseModel):
@@ -122,23 +125,35 @@ class _Variation(BaseModel):
 class _Edit(BaseModel):
     op: str
     strokes: list[int]
-    scale: float
-    rotate: float
-    dx: float
-    dy: float
+    scale: float = 1.0
+    rotate: float = 0.0
+    dx: float = 0.0
+    dy: float = 0.0
+    sx: float = 1.0
+    sy: float = 1.0
+    color: str = ""
+    fill: str = ""
+    width: float = 0.0
+
+
+class _RefineStep(BaseModel):
+    label: str
+    edits: list[_Edit] = Field(default_factory=list)
+    add: list[_VarStroke] = Field(default_factory=list)
 
 
 class _RefinePlan(BaseModel):
     note: str
-    edits: list[_Edit]
-    add: list[_VarStroke]
+    steps: list[_RefineStep] = Field(default_factory=list)
+    edits: list[_Edit] = Field(default_factory=list)
+    add: list[_VarStroke] = Field(default_factory=list)
 
 
-# Refine is a plan of edits the studio's code applies exactly (js/ai-flows.js applyEdits): the model decides *what*
-# each stroke should become, never draws coordinates for a stroke the artist already drew.
-REFINE_OPS = ("smooth", "line", "curve", "circle", "ellipse", "close", "delete", "transform")
-MAX_REFINE_EDITS = 40
-MAX_REFINE_ADDS = 12
+# Refine is a plan of edits the studio's code applies exactly (js/ai-flows.js applyEdits) plus optional style-matched
+# feature strokes, grouped into toggleable steps the artist can preview and customize before applying.
+REFINE_OPS = ("smooth", "taper", "line", "curve", "circle", "ellipse", "close", "delete", "transform", "restyle")
+MAX_REFINE_EDITS = 60
+MAX_REFINE_ADDS = 48
 
 
 def simplify(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
@@ -229,6 +244,81 @@ def tag_strokes(picture: "PILImage.Image", strokes: list[Stroke], indices: list[
         pen.text((x, y - 6), str(i), fill="#ffffff")
 
 
+def annotated_refine_map(picture: "PILImage.Image", strokes: list[Stroke], indices: list[int]) -> "PILImage.Image":
+    """Zoomed crop of the target strokes with true 1000x650 pixel gridlines and non-overlapping leader-line S-badges."""
+    all_pts = [(p.x * CANVAS_WIDTH, p.y * CANVAS_HEIGHT) for i in indices for p in strokes[i].points]
+    if not all_pts:
+        return picture.copy()
+    xs, ys = [x for x, _ in all_pts], [y for _, y in all_pts]
+    pad = 120
+    x0 = max(0, int(min(xs)) - pad)
+    y0 = max(0, int(min(ys)) - pad)
+    x1 = min(CANVAS_WIDTH, int(max(xs)) + pad)
+    y1 = min(CANVAS_HEIGHT, int(max(ys)) + pad)
+    if x1 - x0 < 320:
+        cx = (x0 + x1) // 2
+        x0, x1 = max(0, cx - 160), min(CANVAS_WIDTH, cx + 160)
+    if y1 - y0 < 240:
+        cy = (y0 + y1) // 2
+        y0, y1 = max(0, cy - 120), min(CANVAS_HEIGHT, cy + 120)
+
+    crop = picture.crop((x0, y0, x1, y1))
+    scale = min(2.0, max(1.0, 820.0 / max(1, x1 - x0)))
+    zw, zh = max(1, round((x1 - x0) * scale)), max(1, round((y1 - y0) * scale))
+    sheet = crop.resize((zw, zh), PILImage.LANCZOS) if scale > 1.02 else crop.copy()
+    pen = ImageDraw.Draw(sheet)
+
+    # Coordinate grid in true 1000x650 canvas pixels so the model reads exact attachment coordinates.
+    gx_start = (x0 // 50) * 50
+    for gx in range(gx_start, x1 + 1, 50):
+        if gx < x0:
+            continue
+        sx = round((gx - x0) * scale)
+        major = gx % 100 == 0
+        pen.line([(sx, 0), (sx, zh)], fill="#93c5fd" if major else "#e2e8f0", width=1)
+        if major and 18 <= sx <= zw - 28:
+            pen.rectangle((sx + 2, 2, sx + 2 + 6 * len(str(gx)) + 4, 14), fill="#eff6ff")
+            pen.text((sx + 4, 3), str(gx), fill="#1d4ed8")
+
+    gy_start = (y0 // 50) * 50
+    for gy in range(gy_start, y1 + 1, 50):
+        if gy < y0:
+            continue
+        sy = round((gy - y0) * scale)
+        major = gy % 100 == 0
+        pen.line([(0, sy), (zw, sy)], fill="#93c5fd" if major else "#e2e8f0", width=1)
+        if major and 18 <= sy <= zh - 16:
+            pen.rectangle((2, sy + 2, 2 + 6 * len(str(gy)) + 4, sy + 14), fill="#eff6ff")
+            pen.text((4, sy + 3), str(gy), fill="#1d4ed8")
+
+    # Place stroke ID badges slightly offset from small details with leader lines so eyes/noses stay visible.
+    placed: list[tuple[float, float]] = []
+    offsets = [(14, -14), (-22, -14), (14, 12), (-22, 12), (0, -20), (0, 18), (24, 0), (-30, 0)]
+    for idx_pos, i in enumerate(indices):
+        pts = strokes[i].points
+        anchor = pts[len(pts) // 2]
+        ax = (anchor.x * CANVAS_WIDTH - x0) * scale
+        ay = (anchor.y * CANVAS_HEIGHT - y0) * scale
+        label = f"S{i}"
+        bw = 6 * len(label) + 6
+        best_xy = (ax + 12, ay - 12)
+        best_score = -1e9
+        for k in range(len(offsets)):
+            ox, oy = offsets[(idx_pos + k) % len(offsets)]
+            bx = min(zw - bw - 2, max(2, ax + ox))
+            by = min(zh - 15, max(16, ay + oy))
+            crowd = min((math.hypot(bx - px, by - py) for px, py in placed), default=999.0)
+            if crowd > best_score:
+                best_score = crowd
+                best_xy = (bx, by)
+        bx, by = best_xy
+        placed.append((bx, by))
+        pen.line([(ax, ay), (bx + bw / 2, by + 6)], fill="#7c3aed", width=1)
+        pen.rectangle((bx, by, bx + bw, by + 13), fill="#5b21b6", outline="#ffffff")
+        pen.text((bx + 3, by + 1), label, fill="#ffffff")
+    return sheet
+
+
 def palette(layers: list[Layer], box: tuple[int, int, int, int]) -> list[tuple[str, int]]:
     """Most common (color, width) pairs of visible ink inside the region, to keep the artist's style."""
     strokes = [s for layer in layers if layer.visible for s in layer.strokes if not s.erase]
@@ -265,6 +355,129 @@ def smooth(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
         stride = math.ceil(len(out) / MAX_STROKE_POINTS)
         out = out[::stride] + [out[-1]]
     return out
+
+
+def smooth_refine_points(pixels: list[tuple[float, float]], *, closed: bool = False, taper: bool = False) -> list[dict]:
+    """Corner-aware Catmull-Rom smoothing for Refine additions: sharp corners (>60 deg, like cat ear tips or noses)
+    stay crisp while curved arcs (whiskers, tails, smiles) interpolate smoothly, with optional pen-tip taper."""
+    pts: list[tuple[float, float]] = []
+    for x, y in pixels:
+        cx, cy = min(float(CANVAS_WIDTH), max(0.0, x)), min(float(CANVAS_HEIGHT), max(0.0, y))
+        if not pts or math.hypot(cx - pts[-1][0], cy - pts[-1][1]) > 0.5:
+            pts.append((cx, cy))
+    if not pts:
+        return []
+    if len(pts) == 1:
+        x, y = pts[0]
+        return [{"x": round(x / CANVAS_WIDTH, 4), "y": round(y / CANVAS_HEIGHT, 4), "pressure": 0.75}]
+    if closed and len(pts) >= 3 and math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) > 1.5:
+        pts = [*pts, pts[0]]
+
+    if len(pts) == 2:
+        if taper:
+            steps = max(4, min(24, math.ceil(math.dist(pts[0], pts[1]) / 6.0)))
+            sampled = [(pts[0][0] + (pts[1][0] - pts[0][0]) * k / steps,
+                        pts[0][1] + (pts[1][1] - pts[0][1]) * k / steps) for k in range(steps + 1)]
+        else:
+            sampled = pts
+    else:
+        corners = [0]
+        for i in range(1, len(pts) - 1):
+            ux, uy = pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]
+            vx, vy = pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]
+            lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+            if lu > 1.5 and lv > 1.5 and (ux * vx + uy * vy) / (lu * lv) < 0.5:
+                corners.append(i)
+        corners.append(len(pts) - 1)
+        sampled = []
+        for a, b in zip(corners, corners[1:]):
+            seg = pts[a:b + 1]
+            part = smooth(seg) if len(seg) >= 3 else seg
+            if sampled:
+                part = part[1:]
+            sampled.extend((min(float(CANVAS_WIDTH), max(0.0, x)), min(float(CANVAS_HEIGHT), max(0.0, y))) for x, y in part)
+        if len(sampled) > MAX_STROKE_POINTS:
+            stride = math.ceil(len(sampled) / MAX_STROKE_POINTS)
+            sampled = sampled[::stride] + [sampled[-1]]
+
+    n = len(sampled)
+    out = []
+    for idx, (x, y) in enumerate(sampled):
+        if taper and n >= 3 and not closed:
+            t = idx / (n - 1)
+            u = min(1.0, min(t / 0.22, (1.0 - t) / 0.28))
+            pr = round(0.22 + 0.63 * (u * u * (3.0 - 2.0 * u)), 3)
+        else:
+            pr = 0.75
+        out.append({"x": min(1.0, max(0.0, x / CANVAS_WIDTH)), "y": min(1.0, max(0.0, y / CANVAS_HEIGHT)), "pressure": pr})
+    return out
+
+
+def compile_refine_adds(existing: list[Stroke], raw_strokes: list[_VarStroke],
+                        fallback: tuple[str, int]) -> list[dict]:
+    """Validate and smooth new strokes generated during Refine in the artist's own ink palette and weight."""
+    budget_strokes = min(MAX_REFINE_ADDS, MAX_STROKES - len(existing))
+    budget_points = MAX_POINTS - sum(len(s.points) for s in existing)
+    seq = max((s.seq or 0 for s in existing), default=0)
+    added: list[dict] = []
+    for item in raw_strokes[:max(0, budget_strokes)]:
+        pixels = [(p.x, p.y) for p in item.points[:MAX_VARIATION_POINTS] if math.isfinite(p.x) and math.isfinite(p.y)]
+        points = smooth_refine_points(pixels, closed=bool(item.closed or HEX.match(item.fill or "")), taper=bool(item.taper))
+        if not points or len(points) > budget_points:
+            continue
+        width = item.width if isinstance(item.width, (int, float)) and math.isfinite(item.width) and item.width > 0 else fallback[1]
+        color = (item.color if HEX.match(item.color or "") else fallback[0]).lower()
+        fill = item.fill.lower() if HEX.match(item.fill or "") else None
+        added.append(Stroke(
+            color=color, width=min(40, max(1, width)), points=points, fill=fill, ai=True, seq=seq + len(added) + 1,
+        ).model_dump())
+        budget_points -= len(points)
+    return added
+
+
+def clean_refine_edits(raw_edits: list[_Edit], allowed: set[int]) -> list[dict]:
+    """Normalize and clamp Refine edit operations while keeping exact schema compatibility."""
+    num = lambda v, lo, hi, d: min(hi, max(lo, v)) if isinstance(v, (int, float)) and math.isfinite(v) else d  # noqa: E731
+    edits: list[dict] = []
+    for edit in raw_edits[:MAX_REFINE_EDITS]:
+        op = (edit.op or "").strip().lower()
+        picked = [i for i in dict.fromkeys(edit.strokes) if i in allowed]
+        if op not in REFINE_OPS or not picked:
+            continue
+        item: dict = {"op": op, "strokes": picked, "scale": 1.0, "rotate": 0.0, "dx": 0.0, "dy": 0.0}
+        if op == "transform":
+            scale = round(num(edit.scale, 0.5, 2.0, 1.0), 3)
+            sx = round(num(edit.sx, 0.4, 2.5, 1.0), 3)
+            sy = round(num(edit.sy, 0.4, 2.5, 1.0), 3)
+            rot = round(num(edit.rotate, -60, 60, 0.0), 2)
+            dx = round(num(edit.dx, -350, 350, 0.0), 1)
+            dy = round(num(edit.dy, -350, 350, 0.0), 1)
+            item.update(scale=scale, rotate=rot, dx=dx, dy=dy)
+            if abs(sx - 1.0) >= 0.01:
+                item["sx"] = sx
+            if abs(sy - 1.0) >= 0.01:
+                item["sy"] = sy
+            if (abs(scale - 1.0) < 0.01 and abs(sx - 1.0) < 0.01 and abs(sy - 1.0) < 0.01
+                    and abs(rot) < 0.5 and abs(dx) < 1.0 and abs(dy) < 1.0):
+                continue
+        elif op == "restyle":
+            changed = False
+            if HEX.match(edit.color or ""):
+                item["color"] = edit.color.lower()
+                changed = True
+            fill_raw = (edit.fill or "").strip().lower()
+            if HEX.match(fill_raw) or fill_raw == "none":
+                item["fill"] = fill_raw
+                changed = True
+            if isinstance(edit.width, (int, float)) and math.isfinite(edit.width) and edit.width >= 1.0:
+                item["width"] = round(min(40.0, max(1.0, edit.width)), 1)
+                changed = True
+            if not changed:
+                continue
+        elif op == "close" and HEX.match(edit.fill or ""):
+            item["fill"] = edit.fill.lower()
+        edits.append(item)
+    return edits
 
 
 def to_canvas_strokes(raw: list[_Stroke], box: tuple[int, int, int, int],
@@ -342,12 +555,12 @@ class Sparks:
             raise AIError("Gemini returned no picture. Try other words.")
         return PILImage.open(io.BytesIO(data)).convert("RGB")
 
-    def _json(self, contents: list, schema: type[BaseModel]) -> BaseModel:
+    def _json(self, contents: list, schema: type[BaseModel], *, thinking: str = "low") -> BaseModel:
         response = self._generate(
             model=self.text_model, contents=contents,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json", response_schema=schema,
-                thinking_config=types.ThinkingConfig(thinking_level="low"),
+                thinking_config=types.ThinkingConfig(thinking_level=thinking),
             ),
         )
         if not isinstance(response.parsed, schema):
@@ -501,70 +714,217 @@ class Sparks:
         picture.alpha_composite(sheet)
         return {"note": f"Moment: {request.prompt}", "image": data_url(picture.convert("RGB")), "backdrop": data_url(backdrop)}
 
+    def refine_sculpt(self, request: RefineRequest) -> dict:
+        """Visual Sculpt refinement: Gemini's image model redraws/transforms the target layer in the artist's own palette
+        and position on pure white paper, returning a crisp preview + transparent cutout before anything is applied."""
+        target = request.layers[request.target]
+        isolated = target.model_copy(update={"visible": True, "opacity": 1.0})
+        target_sheet = render_sheet([isolated])
+        framed = PILImage.new("RGB", (CANVAS_WIDTH, CANVAS_HEIGHT + 2 * MOMENT_PAD), "white")
+        framed.paste(on_paper(target_sheet), (0, MOMENT_PAD))
+        inks = palette([isolated], (0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)) or [("#123b38", 6)]
+        palette_desc = ", ".join(f"{col} (~{w}px)" for col, w in inks[:3])
+        about = f' ({request.title!r})' if request.title else ""
+        other_visible = [idx for idx, lyr in enumerate(request.layers) if lyr.visible and idx != request.target and lyr.inked]
+        parts: list = []
+        if other_visible:
+            parts += [
+                "Image 1 (context only — do NOT include other layers in your output): the full canvas.",
+                types.Part.from_bytes(data=png_bytes(render_image(request.layers)), mime_type="image/png"),
+                "Image 2 (the layer to refine): refine ONLY this subject in place.",
+            ]
+        parts += [
+            types.Part.from_bytes(data=png_bytes(framed), mime_type="image/png"),
+            f"You are an expert 2D animator and character designer refining an artist's hand-drawn layer{about}.\n"
+            f"Artist's refinement direction: {request.prompt}\n"
+            f"Keep the subject in the SAME position and overall scale on the canvas, matching the artist's 2D hand-drawn "
+            f"line style, ink palette ({palette_desc}), and line weight, while boldly and clearly fulfilling '{request.prompt}' "
+            "with expressive, confident 2D shapes, clean silhouettes, and charming details. "
+            "Draw ONLY the refined subject on a pure, solid #FFFFFF white background — zero background scenery, "
+            "zero text, zero borders, zero watermarks.",
+        ]
+        sculpted = self._picture(parts, aspect="3:2")
+        cropped = sculpted.resize(framed.size, PILImage.LANCZOS).crop((0, MOMENT_PAD, CANVAS_WIDTH, CANVAS_HEIGHT + MOMENT_PAD))
+        cutout = ingest.paper_to_rgba(cropped)
+        if cutout.getchannel("A").getbbox() is None:
+            raise AIError("Gemini's visual refinement came back blank. Try rewording your prompt.")
+
+        # Composite preview with all other visible layers in place so the studio shows exact canvas context.
+        preview_canvas = PILImage.new("RGBA", (CANVAS_WIDTH, CANVAS_HEIGHT), (255, 255, 255, 255))
+        for idx, lyr in enumerate(request.layers):
+            if not lyr.visible:
+                continue
+            if idx == request.target:
+                layer_img = cutout
+                if lyr.opacity < 1.0:
+                    layer_img = cutout.copy()
+                    layer_img.putalpha(layer_img.getchannel("A").point(lambda a, op=lyr.opacity: round(a * op)))
+                preview_canvas.alpha_composite(layer_img)
+            else:
+                preview_canvas.alpha_composite(render_sheet([lyr]))
+
+        live = [i for i, s in enumerate(target.strokes) if not s.erase]
+        return {
+            "kind": "refine",
+            "mode": "sculpt",
+            "note": f"Visual sculpt: {request.prompt}"[:120],
+            "prompt": request.prompt,
+            "target": request.target,
+            "image": data_url(cutout),
+            "preview": data_url(preview_canvas.convert("RGB")),
+            "ink": {"color": inks[0][0], "width": inks[0][1]},
+            "steps": [{"label": "Visual sculpt", "edits": [], "add": []}],
+            "edits": [],
+            "add": [],
+            "source_strokes": len(live),
+        }
+
     def refine(self, request: RefineRequest) -> dict:
-        """One layer refined as a plan of edits (smooth this, make that a circle, scale those), which the studio
-        applies with exact geometry to the artist's own strokes. New strokes only when the request asks for something new."""
-        strokes = request.layers[request.target].strokes
+        """Refine one layer as a previewable plan of semantic steps (exact geometry ops on existing strokes plus
+        style-matched added strokes when features change), or delegate to Visual Sculpt when mode='sculpt'."""
+        if request.mode == "sculpt":
+            return self.refine_sculpt(request)
+
+        target_layer = request.layers[request.target]
+        strokes = target_layer.strokes
         live = [i for i, stroke in enumerate(strokes) if not stroke.erase]
-        picture = render_image(request.layers)
-        tag_strokes(picture, strokes, live)
+        clean_canvas = render_image(request.layers)
+        zoom_map = annotated_refine_map(clean_canvas, strokes, live)
+        inks = palette([target_layer.model_copy(update={"visible": True})], (0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)) or [("#123b38", 6)]
+        dom_color, dom_width = inks[0]
+
         rows = []
+        all_xs, all_ys = [], []
         for i in live:
             pts = [(p.x * CANVAS_WIDTH, p.y * CANVAS_HEIGHT) for p in strokes[i].points]
             xs, ys = [x for x, _ in pts], [y for _, y in pts]
+            all_xs.extend(xs)
+            all_ys.extend(ys)
             length = sum(math.dist(pts[k - 1], pts[k]) for k in range(1, len(pts)))
             gap = math.dist(pts[0], pts[-1])
             closed = len(pts) > 3 and gap < max(6.0, 0.12 * length)
-            rows.append(f"S{i}: {strokes[i].color.lower()}{' filled' if strokes[i].fill else ''}, {len(pts)} points, "
-                        f"{'closed' if closed else 'open'}, box {round(min(xs))},{round(min(ys))} to {round(max(xs))},{round(max(ys))}, "
-                        f"length {round(length)}px, ends {round(gap)}px apart")
+            cx, cy = round((min(xs) + max(xs)) / 2), round((min(ys) + max(ys)) / 2)
+            rows.append(
+                f"S{i}: color {strokes[i].color.lower()} width {round(strokes[i].width, 1)}"
+                f"{f' fill {strokes[i].fill.lower()}' if strokes[i].fill else ''}, {len(pts)} pts, "
+                f"{'closed' if closed else 'open'}, box {round(min(xs))},{round(min(ys))}..{round(max(xs))},{round(max(ys))} "
+                f"center ({cx},{cy}), len {round(length)}px"
+            )
+        subject_box = (
+            f"Subject bounds: x={round(min(all_xs))}..{round(max(all_xs))}, y={round(min(all_ys))}..{round(max(all_ys))}, "
+            f"center=({round((min(all_xs) + max(all_xs)) / 2)},{round((min(all_ys) + max(all_ys)) / 2)}), "
+            f"primary ink={dom_color} width={dom_width}px."
+        )
+
         result = self._json([
-            "Image: the artist's canvas (1000x650). Each stroke of the layer to refine has its number on it (violet tag).",
-            types.Part.from_bytes(data=png_bytes(picture), mime_type="image/png"),
-            "The strokes of that layer:\n" + "\n".join(rows) + "\n\nTheir points (pixels):\n" + encode_strokes(strokes) + "\n\n"
-            f"Refine this drawing{f' {request.title!r}' if request.title else ''}: {request.prompt}\n"
-            "You do NOT redraw strokes. You return `edits`: operations that code applies exactly to the artist's own "
-            "strokes. Each edit: op, strokes (the S numbers it applies to), scale, rotate, dx, dy. Ops:\n"
-            "- smooth: steady a wobbly or jittery line, keeping its shape.\n"
-            "- line: it is meant to be one straight line.\n"
-            "- curve: it is meant to be one smooth arc (a smile, a brow, a tail curve).\n"
-            "- circle: it is meant to be a circle (a head, an eye, a wheel).\n"
-            "- ellipse: it is meant to be an oval (a body, an egg).\n"
-            "- close: a shape left open by a small gap that should be closed.\n"
-            "- delete: a stray speck, scribble, or duplicate stroke laid over another.\n"
-            "- transform: move, scale, or turn a group of strokes together about their center: scale (1 = same, "
-            "0.5 to 2), rotate (degrees, -60 to 60, clockwise), dx and dy (pixels). Use it for 'bigger ears', 'tilt "
-            "the head', 'move the eyes closer'. For every other op set scale 1, rotate 0, dx 0, dy 0.\n"
-            "Only edit what the request needs; leave everything else out (unlisted strokes stay exactly as drawn). "
-            "Never use circle or ellipse on a stroke that is not round in the picture. `add`: new strokes ONLY if the "
-            "request asks for something new (\"add clouds\"); otherwise empty. Each added stroke: color #rrggbb, "
-            "width in pixels, fill (#rrggbb or empty), points in pixels (0-1000 x 0-650), at most "
-            f"{MAX_VARIATION_POINTS} points, in the artist's style. note: at most 12 words saying what changed.",
-        ], _RefinePlan)
+            "Image 1: the artist's clean 1000x650 canvas (unmarked so you can see every small eye, mouth, ear, and line).",
+            types.Part.from_bytes(data=png_bytes(clean_canvas), mime_type="image/png"),
+            "Image 2: zoomed view of the target layer with 1000x650 pixel coordinate gridlines and S-number leader tags.",
+            types.Part.from_bytes(data=png_bytes(zoom_map), mime_type="image/png"),
+            f"{subject_box}\nStrokes of the target layer:\n" + "\n".join(rows)
+            + "\n\nExact stroke polylines (1000x650 canvas pixels):\n" + encode_strokes(strokes) + "\n\n"
+            f"Artist's refinement request{f' for {request.title!r}' if request.title else ''}: {request.prompt}\n\n"
+            "You are a master 2D clean-up animator and character designer. Return a structured refinement plan grouped "
+            "into 1-6 logical `steps` (each step has a short human `label` like 'Pointed cat ears', 'Cheek whiskers', "
+            "'Cat nose & mouth', 'Rounder head', 'Smooth outlines', plus its `edits` and `add` strokes) so the artist "
+            "can preview and toggle each change before applying.\n"
+            "Available `edits` ops on existing S-numbered strokes:\n"
+            "- smooth: steady jittery hand lines while keeping intentional corners.\n"
+            "- taper: add crisp animator pen-tip taper to open strokes.\n"
+            "- line: make a stroke one clean straight segment.\n"
+            "- curve: make an open stroke one smooth arc (brow, smile, cheek, tail).\n"
+            "- circle: fit a clean circle ONLY if the stroke is meant to be circular (head, eye, wheel).\n"
+            "- ellipse: fit an oval ONLY if the stroke is meant to be oval.\n"
+            "- close: close a small gap in a nearly closed shape (optional `fill` #rrggbb).\n"
+            "- transform: scale/squash/stretch/rotate/move strokes around their shared center: `scale` (0.5..2.0), "
+            "optional non-uniform `sx` and `sy` (0.4..2.5), `rotate` (-60..60 deg clockwise), `dx` and `dy` (pixels).\n"
+            "- restyle: update `color` (#rrggbb), `fill` (#rrggbb or 'none'), and/or `width` (1..40) while keeping the path.\n"
+            "- delete: remove stray scribbles OR remove existing strokes that you are replacing with better `add` strokes "
+            "(for example, deleting round bear ears S1,S2 when replacing them with pointed cat ears!).\n\n"
+            "CRITICAL GUIDELINES FOR CREATIVE / CHARACTER / STYLE PROMPTS (e.g. 'make it more catlike', 'fiercer', "
+            "'add wings', 'chibi proportions'):\n"
+            "1. Do NOT timidly smooth lines when the artist asks for a visual transformation! Decompose what iconic "
+            "2D traits make the drawing unmistakably match the request (e.g. for 'catlike': sharp triangular outer & "
+            "inner ears anchored directly on the upper head arc, small triangle nose + twin-curved 'w' mouth centered "
+            "below the eyes, 3 symmetrical tapered whiskers on each cheek, vertical slit pupils or almond eyes, sleek "
+            "curved tail or cheek fur tufts if space allows).\n"
+            "2. Replace conflicting parts cleanly: put `delete` on superseded strokes in the SAME step as their "
+            "replacement `add` strokes so old and new parts never awkwardly overlap.\n"
+            "3. Anchor coordinates accurately: read the exact (x,y) pixel coordinates off Image 2's grid and the S-stroke "
+            "polylines so ears, hats, limbs, whiskers, and facial features attach right onto the subject's contours and "
+            "left/right pairs stay balanced across the subject's centerline.\n"
+            f"4. Match the artist's ink style (primary color {dom_color}, contour width ~{dom_width}px, finer details "
+            f"~{max(2, round(dom_width * 0.6))}px). For `add` strokes: sharp corners (>60 deg turn, like triangle ear "
+            "tips) stay crisp automatically; gentle multi-point curves (4-12 pts) smooth into silky splines automatically. "
+            "Set `closed: true` on closed shapes and `taper: true` on whiskers, fur tufts, lashes, or dynamic lines.\n"
+            "5. Every stroke in `add` MUST contain `points` (2-12 `{x, y}` coordinates in 1000x650 canvas pixels). "
+            "Never `delete` an existing feature unless you include replacement `add` strokes with `points`, or the artist "
+            "explicitly asked to remove it. Leave top-level `edits` and `add` empty when using `steps`. "
+            "Write `note` (under 14 words) summarizing what your refinement changes.",
+        ], _RefinePlan, thinking="medium")
+
         allowed = set(live)
-        edits = []
-        for edit in result.edits[:MAX_REFINE_EDITS]:
-            op = (edit.op or "").strip().lower()
-            picked = [i for i in dict.fromkeys(edit.strokes) if i in allowed]
-            if op not in REFINE_OPS or not picked:
-                continue
-            num = lambda v, lo, hi, d: min(hi, max(lo, v)) if isinstance(v, (int, float)) and math.isfinite(v) else d  # noqa: E731
-            item = {"op": op, "strokes": picked, "scale": 1.0, "rotate": 0.0, "dx": 0.0, "dy": 0.0}
-            if op == "transform":
-                item.update(scale=round(num(edit.scale, 0.5, 2.0, 1.0), 3), rotate=round(num(edit.rotate, -60, 60, 0.0), 2),
-                            dx=round(num(edit.dx, -300, 300, 0.0), 1), dy=round(num(edit.dy, -300, 300, 0.0), 1))
-                if abs(item["scale"] - 1) < 0.01 and abs(item["rotate"]) < 0.5 and abs(item["dx"]) < 1 and abs(item["dy"]) < 1:
-                    continue
-            edits.append(item)
-        doomed = {i for edit in edits if edit["op"] == "delete" for i in edit["strokes"]}
-        if doomed and len(doomed) >= max(1, len(live) * 0.6):  # a cleanup never deletes the drawing
-            edits = [edit for edit in edits if edit["op"] != "delete"]
-        out, _, added = apply_variation(strokes, _Variation(note="", keep=list(range(len(strokes))), strokes=result.add[:MAX_REFINE_ADDS]))
-        add = out[len(strokes):]
-        if not edits and not add:
-            raise AIError("Nothing to change there. Say how: \u201csmoother lines\u201d, \u201ca rounder head\u201d, \u201cbigger ears\u201d.")
-        return {"kind": "refine", "note": result.note.strip()[:120], "prompt": request.prompt, "target": request.target,
-                "edits": edits, "add": add, "source_strokes": len(live)}
+        raw_steps: list[tuple[str, list[_Edit], list[_VarStroke]]] = []
+        for idx, step in enumerate(result.steps[:10]):
+            label = " ".join((step.label or "").split())[:48] or f"Step {idx + 1}"
+            raw_steps.append((label, step.edits, step.add))
+        if result.edits or result.add:
+            raw_steps.append(("Refined strokes" if raw_steps else (result.note.strip()[:48] or "Refinement"), result.edits, result.add))
+
+        compiled_steps: list[dict] = []
+        running_strokes = list(strokes)
+        for label, step_edits_raw, step_add_raw in raw_steps:
+            c_edits = clean_refine_edits(step_edits_raw, allowed)
+            c_add = compile_refine_adds(running_strokes, step_add_raw, (dom_color, dom_width))
+            if c_edits or c_add:
+                running_strokes.extend(Stroke.model_validate(s) for s in c_add)
+                compiled_steps.append({"label": label, "edits": c_edits, "add": c_add})
+
+        flat_edits = [e for s in compiled_steps for e in s["edits"]][:MAX_REFINE_EDITS]
+        flat_add = [a for s in compiled_steps for a in s["add"]][:MAX_REFINE_ADDS]
+
+        # Protect the drawing from losing features without replacements unless the prompt explicitly asked to remove them.
+        wants_removal = any(w in request.prompt.lower() for w in ("remove", "delete", "erase", "without", "clean stray"))
+        doomed = {i for edit in flat_edits if edit["op"] == "delete" for i in edit["strokes"]}
+        strip_deletes = bool(doomed) and (
+            (not flat_add and (not wants_removal or len(doomed) >= max(1, len(live) * 0.6)))
+            or (len(doomed) >= len(live) and not flat_add)
+        )
+        if strip_deletes:
+            for step in compiled_steps:
+                step["edits"] = [e for e in step["edits"] if e["op"] != "delete"]
+            compiled_steps = [s for s in compiled_steps if s["edits"] or s["add"]]
+            flat_edits = [e for s in compiled_steps for e in s["edits"]][:MAX_REFINE_EDITS]
+
+        if not flat_edits and not flat_add:
+            raise AIError("Nothing to change there. Say how: \u201csmoother lines\u201d, \u201ca rounder head\u201d, \u201cmake it more catlike\u201d.")
+
+        # Ensure every step carries a crisp, descriptive label when synthesized from raw edits/adds.
+        if len(compiled_steps) == 1 and compiled_steps[0]["label"] == (result.note.strip()[:48] or "Refinement") and len(flat_edits) + (1 if flat_add else 0) > 1:
+            op_names = {
+                "smooth": "Smooth rough lines", "taper": "Taper stroke tips", "line": "Straighten lines",
+                "curve": "Smooth curves", "circle": "Round into circle", "ellipse": "Shape into oval",
+                "close": "Close open gaps", "delete": "Remove replaced strokes", "transform": "Adjust proportions",
+                "restyle": "Update ink & fill",
+            }
+            split_steps: list[dict] = []
+            for e in flat_edits:
+                split_steps.append({"label": op_names.get(e["op"], e["op"].title()), "edits": [e], "add": []})
+            if flat_add:
+                split_steps.append({"label": f"Add {len(flat_add)} new stroke{'s' if len(flat_add) != 1 else ''}", "edits": [], "add": flat_add})
+            compiled_steps = split_steps
+
+        return {
+            "kind": "refine",
+            "mode": "strokes",
+            "note": result.note.strip()[:140],
+            "prompt": request.prompt,
+            "target": request.target,
+            "steps": compiled_steps,
+            "edits": flat_edits,
+            "add": flat_add,
+            "source_strokes": len(live),
+        }
 
     def plan_variations(self, asset: dict, request: VariationPlanRequest) -> list[dict]:
         """A short, editable plan: one brief per variation. The artist edits it before anything is drawn."""

@@ -362,3 +362,106 @@ def test_photo_sketch_produces_transparent_bw_pencil_layer(client):
 
     up = http.post("/api/rasters", json={"image": data_url})
     assert up.status_code == 201 and up.json()["id"] == "a" * 64
+
+
+def test_refine_semantic_steps_replacement_deletes_and_corner_smoothing():
+    from backend.ai import _Edit, _RefinePlan, _RefineStep, _VarStroke, smooth_refine_points
+    from backend.models import RefineRequest
+
+    # Sharp cat-ear V-tip (350,240 -> 375,130 -> 405,235) stays crisp while a gentle 3-pt curve smooths out
+    ear_pts = smooth_refine_points([(350.0, 240.0), (375.0, 130.0), (405.0, 235.0)], closed=False, taper=False)
+    assert any(abs(p["x"] * 1000 - 375.0) < 0.5 and abs(p["y"] * 650 - 130.0) < 0.5 for p in ear_pts)
+    whisker_pts = smooth_refine_points([(320.0, 310.0), (260.0, 305.0), (200.0, 315.0)], closed=False, taper=True)
+    assert len(whisker_pts) > 5
+    assert whisker_pts[0]["pressure"] < 0.4 and whisker_pts[-1]["pressure"] < 0.4  # tapered tips
+    assert whisker_pts[len(whisker_pts) // 2]["pressure"] > 0.7  # full mid-stroke pressure
+
+    doodle = {
+        "name": "Bear-ish",
+        "strokes": [
+            {"color": "#1c1917", "width": 5, "points": box(0.35, 0.25, 0.65, 0.65)},  # S0 head
+            {"color": "#1c1917", "width": 5, "points": box(0.34, 0.18, 0.41, 0.26)},  # S1 round left ear
+            {"color": "#1c1917", "width": 5, "points": box(0.59, 0.18, 0.66, 0.26)},  # S2 round right ear
+            {"color": "#1c1917", "width": 4, "points": [{"x": 0.45, "y": 0.52}, {"x": 0.55, "y": 0.52}]},  # S3 flat mouth
+        ],
+    }
+    req = RefineRequest.model_validate({"prompt": "make it more catlike", "target": 0, "layers": [doodle]})
+    sparks = Sparks.__new__(Sparks)
+    sparks._json = Mock(return_value=_RefinePlan(
+        note="Pointed cat ears, tapered whiskers, and a wider feline face.",
+        steps=[
+            _RefineStep(
+                label="Widen head & restyle outline",
+                edits=[
+                    _Edit(op="transform", strokes=[0], sx=1.14, sy=0.92),
+                    _Edit(op="restyle", strokes=[0], color="#292524", fill="#fef3c7", width=6.0),
+                ],
+            ),
+            _RefineStep(
+                label="Replace round ears & mouth with pointed cat ears & omega mouth",
+                edits=[_Edit(op="delete", strokes=[1, 2, 3])],  # 3 of 4 strokes deleted, allowed because add replaces them!
+                add=[
+                    _VarStroke(points=[_Point(x=360, y=250), _Point(x=340, y=135), _Point(x=420, y=235)]),
+                    _VarStroke(points=[_Point(x=580, y=235), _Point(x=660, y=135), _Point(x=640, y=250)]),
+                    _VarStroke(taper=True, points=[_Point(x=340, y=420), _Point(x=250, y=410), _Point(x=180, y=418)]),
+                ],
+            ),
+        ],
+    ))
+    result = sparks.refine(req)
+    # Dual-image grounding (clean full canvas + zoomed coordinate-grid stroke map) + medium thinking
+    call_contents = sparks._json.call_args.args[0]
+    sent_images = [p for p in call_contents if not isinstance(p, str)]
+    assert len(sent_images) == 2
+    assert sparks._json.call_args.kwargs.get("thinking") == "medium"
+
+    assert result["mode"] == "strokes"
+    assert len(result["steps"]) == 2
+    assert any(e["op"] == "delete" and e["strokes"] == [1, 2, 3] for e in result["edits"])
+    tx = next(e for e in result["edits"] if e["op"] == "transform")
+    assert tx["sx"] == 1.14 and tx["sy"] == 0.92
+    rs = next(e for e in result["edits"] if e["op"] == "restyle")
+    assert rs["color"] == "#292524" and rs["fill"] == "#fef3c7" and rs["width"] == 6.0
+    # Default ink color inherited from artist (#1c1917) when _VarStroke leaves color blank
+    assert len(result["add"]) == 3 and all(s["color"] == "#1c1917" and s["ai"] is True for s in result["add"])
+
+
+def test_refine_sculpt_extracts_paper_cutout_keeping_interior_whites(client):
+    from PIL import ImageDraw
+    from backend.ingest import paper_to_rgba
+    from backend.models import RefineRequest
+
+    # Draw a closed dark ring filled with pure white (like a white eyeball on white paper)
+    pic = Image.new("RGB", (200, 140), (255, 255, 255))
+    draw = ImageDraw.Draw(pic)
+    draw.ellipse((60, 30, 140, 110), fill=(255, 255, 255), outline=(20, 20, 25), width=6)
+    cutout = paper_to_rgba(pic)
+    assert cutout.getpixel((5, 5))[3] == 0  # exterior paper is transparent
+    assert cutout.getpixel((100, 70)) == (255, 255, 255, 255)  # enclosed interior white stays opaque!
+    assert cutout.getpixel((60, 70))[3] > 200  # dark ink ring is opaque
+
+    # Sculpt mode works even on raster-only layers (no vector strokes required)
+    raster_id = "b" * 64
+    raster_layer = {"name": "Imported Sketch", "strokes": [], "raster": {"id": raster_id, "x": 0, "y": 0, "w": 1, "h": 1}}
+    req = RefineRequest.model_validate({"prompt": "make it more catlike", "mode": "sculpt", "target": 0, "layers": [raster_layer]})
+
+    from backend.library import RASTERS
+    sculpted_raw = Image.new("RGB", (1248, 832), (255, 255, 255))
+    ImageDraw.Draw(sculpted_raw).polygon([(450, 380), (420, 210), (530, 320)], outline=(25, 25, 30), width=6)
+    sparks = Sparks.__new__(Sparks)
+    sparks._picture = Mock(return_value=sculpted_raw)
+    token = RASTERS.set(lambda rid: cutout if rid == raster_id else None)
+    try:
+        res = sparks.refine(req)
+    finally:
+        RASTERS.reset(token)
+    assert res["mode"] == "sculpt"
+    out_rgba = Image.open(io.BytesIO(base64.b64decode(res["image"].split(",")[1])))
+    assert out_rgba.size == (1000, 650) and out_rgba.mode == "RGBA"
+    assert out_rgba.getpixel((5, 5))[3] == 0  # transparent layer cutout
+
+    http, _ = client
+    http.ai.refine.return_value = res
+    api_res = http.post("/api/sparks/refine", json={"prompt": "make it more catlike", "mode": "sculpt", "target": 0, "layers": [INK]})
+    assert api_res.status_code == 200 and api_res.json()["mode"] == "sculpt"
+

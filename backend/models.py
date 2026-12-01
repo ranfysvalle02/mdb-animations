@@ -229,13 +229,17 @@ class MomentRequest(BaseModel):
         return self
 
 
+RefineMode = Literal["strokes", "sculpt"]
+
+
 class RefineRequest(BaseModel):
-    """Refine one layer by editing the artist's strokes: keep what the prompt doesn't touch, add what it needs."""
+    """Refine one layer by editing the artist's strokes (or visually sculpting a preview): nothing changes until kept."""
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    prompt: str = Field(min_length=3, max_length=200)
+    prompt: str = Field(min_length=3, max_length=300)
     title: str = Field(default="", max_length=120)
     target: int = Field(ge=0, lt=MAX_LAYERS)
     layers: list[Layer] = Field(min_length=1, max_length=MAX_LAYERS)
+    mode: RefineMode = "strokes"
 
     @model_validator(mode="after")
     def limits(self) -> "RefineRequest":
@@ -243,7 +247,10 @@ class RefineRequest(BaseModel):
         if self.target >= len(self.layers):
             raise ValueError("Pick a layer that exists.")
         layer = self.layers[self.target]
-        if not any(not stroke.erase for stroke in layer.strokes):
+        if self.mode == "sculpt":
+            if not layer.inked:
+                raise ValueError("That layer has no ink to refine.")
+        elif not any(not stroke.erase for stroke in layer.strokes):
             raise ValueError("That layer has no strokes to refine (imported pixels stay exactly as painted).")
         return self
 

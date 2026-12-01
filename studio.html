@@ -189,17 +189,71 @@
         <div id="drawer-scrim" class="drawer-scrim" hidden aria-hidden="true"></div>
         <form id="refine-pick" class="refine-pick" data-online hidden autocomplete="off" aria-labelledby="refine-pick-title">
           <div class="refine-pick-head">
-            <p id="refine-pick-title" class="refine-pick-title">Refine what?</p>
+            <p id="refine-pick-title" class="refine-pick-title">Refine studio</p>
             <button type="button" id="refine-close" class="close panel-close" aria-label="Close">&times;</button>
+          </div>
+          <div id="refine-modes" class="refine-modes" role="tablist" aria-label="Refinement mode">
+            <button type="button" role="tab" data-refine-mode="strokes" aria-selected="true" data-tip="Smart Strokes|AI edits your vector strokes and adds style-matched features you can toggle step by step.">&#10022; Smart Strokes</button>
+            <button type="button" role="tab" data-refine-mode="sculpt" aria-selected="false" data-tip="Visual Sculpt|AI visually sculpts your drawing in place &mdash; apply as vector strokes, a blue-pencil guide, or crisp ink.">Visual Sculpt</button>
+            <button type="button" role="tab" data-refine-mode="polish" aria-selected="false" data-tip="Instant Polish|Zero-wait local geometry cleanup: preview smoothing, gap-closing, and pen taper live.">Instant Polish</button>
           </div>
           <div id="refine-options" class="refine-options" role="group" aria-labelledby="refine-pick-title"></div>
           <div id="refine-combine-row" class="refine-combine-row" hidden>
             <button type="button" id="refine-all-layers" class="mini">Select all</button>
-            <label class="refine-new-wrap"><input type="checkbox" id="refine-new-layer"><span>Combine into a new layer (keep originals)</span></label>
+            <label class="refine-new-wrap"><input type="checkbox" id="refine-new-layer"><span>New layer (keep originals)</span></label>
           </div>
-          <label class="sr-only" for="refine-how">How should it change? (optional)</label>
-          <input id="refine-how" maxlength="120" enterkeyhint="go" placeholder="How? Optional: &ldquo;bigger ears&rdquo;, &ldquo;smoother lines&rdquo;&hellip;">
-          <div class="refine-pick-actions"><button type="submit" id="refine-go" class="pill primary">Refine it</button><button type="button" id="refine-cancel" class="pill ghost">Cancel</button><small id="refine-note">A preview: nothing changes until you keep it.</small></div>
+          <div id="refine-prompt-wrap" class="refine-prompt-wrap">
+            <label class="sr-only" for="refine-how">How should it change? (optional)</label>
+            <div class="voice-input refine-voice">
+              <input id="refine-how" maxlength="240" enterkeyhint="go" placeholder="How? e.g. &ldquo;make it more catlike&rdquo;, &ldquo;rounder head&rdquo;&hellip;">
+              <button type="button" class="voice-button" data-voice-for="refine-how" aria-label="Speak refinement prompt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4m-3 0h6"/></svg></button>
+            </div>
+            <div id="refine-chips" class="refine-chips" aria-label="Quick refinement ideas"></div>
+          </div>
+          <div id="refine-preview-box" class="refine-preview-box" hidden>
+            <div class="refine-preview-bar">
+              <span id="refine-preview-badge" class="refine-preview-badge">Preview</span>
+              <div id="refine-views" class="refine-views" role="group" aria-label="Preview comparison mode">
+                <button type="button" data-refine-view="split" aria-pressed="true" title="Interactive Before / After split wipe">Split</button>
+                <button type="button" data-refine-view="after" aria-pressed="false" title="Full refined preview">After</button>
+                <button type="button" data-refine-view="diff" aria-pressed="false" title="Highlight changed and added strokes">Diff</button>
+                <button type="button" data-refine-view="before" aria-pressed="false" title="Original untouched layer">Before</button>
+              </div>
+            </div>
+            <div id="refine-stage-wrap" class="refine-stage-wrap">
+              <canvas id="refine-stage" width="500" height="325" aria-label="Interactive refinement preview. Drag horizontally to compare before and after."></canvas>
+              <div id="refine-stage-split" class="refine-stage-split" aria-hidden="true"><span>&#9666;&#9656;</span></div>
+              <div id="refine-stage-labels" class="refine-stage-labels" aria-hidden="true"><span>Before</span><span>Preview</span></div>
+              <div id="refine-stage-wait" class="refine-stage-wait" hidden><span id="refine-wait-text">&#10022; Building preview&hellip;</span></div>
+            </div>
+            <div id="refine-summary-row" class="refine-summary-row" hidden>
+              <p id="refine-summary" class="refine-summary"></p>
+              <button type="button" id="refine-alt-mode" class="refine-alt-mode" hidden></button>
+            </div>
+            <div id="refine-steps" class="refine-steps" role="group" aria-label="Toggle individual refinement steps" hidden></div>
+            <div id="refine-controls" class="refine-controls">
+              <label id="refine-strength-row" class="refine-slider-row">
+                <span id="refine-strength-label">Strength</span>
+                <input id="refine-strength" type="range" min="0" max="125" step="5" value="100">
+                <output id="refine-strength-val" for="refine-strength">100%</output>
+              </label>
+              <div id="refine-polish-opts" class="refine-sub-opts" hidden>
+                <label><input type="checkbox" id="refine-polish-close" checked><span>Close tiny gaps</span></label>
+                <label><input type="checkbox" id="refine-polish-taper"><span>Taper tips</span></label>
+              </div>
+              <div id="refine-sculpt-opts" class="refine-sculpt-opts" role="group" aria-label="Apply Visual Sculpt as" hidden>
+                <button type="button" data-sculpt-as="strokes" aria-pressed="true" data-tip="Vector ink|Traces the sculpted art into editable vector strokes in matching colors.">Vector ink</button>
+                <button type="button" data-sculpt-as="guide" aria-pressed="false" data-tip="Blue-pencil guide|Places a faint blue-pencil guide layer underneath so your hand inks the final lines.">Blue guide</button>
+                <button type="button" data-sculpt-as="raster" aria-pressed="false" data-tip="Pixel layer|Keeps every sculpted pixel and color fill on a transparent layer.">Pixel layer</button>
+              </div>
+            </div>
+          </div>
+          <div class="refine-pick-actions">
+            <button type="button" id="refine-apply" class="pill apply-cta" hidden>&#10003; Refine now</button>
+            <button type="submit" id="refine-go" class="pill primary">&#10022; Preview refinement</button>
+            <button type="button" id="refine-cancel" class="pill ghost">Cancel</button>
+            <small id="refine-note">Preview first &mdash; nothing changes on your layer until you click Refine now.</small>
+          </div>
         </form>
         <form id="moment-pick" class="refine-pick moment-pick" data-online hidden autocomplete="off" aria-labelledby="moment-pick-title">
           <div class="refine-pick-head">
@@ -255,6 +309,13 @@
           <div class="canvas-frame" id="canvas-frame">
             <canvas id="drawing" width="1000" height="650" aria-label="Drawing canvas. Draw with a pen, finger, or mouse.">Your browser needs canvas support to draw.</canvas>
             <canvas id="overlay" width="1000" height="650" aria-hidden="true"></canvas>
+            <div id="refine-curtain" class="refine-curtain" hidden aria-hidden="true">
+              <span class="refine-curtain-tag before">Before</span>
+              <span class="refine-curtain-tag after">Preview</span>
+              <div id="refine-curtain-line" class="refine-curtain-line">
+                <button type="button" id="refine-curtain-knob" class="refine-curtain-knob" aria-label="Drag to compare before and after">&#9666;&#9656;</button>
+              </div>
+            </div>
             <div id="brush-cursor" class="brush-cursor" aria-hidden="true" hidden></div>
             <div id="flow-banner" class="flow-banner" role="status" hidden><svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.6 1.2 1.5 1.4 2.5h5.2c.2-1 .7-1.9 1.4-2.5A6 6 0 0 0 12 3z"/></svg><span id="flow-text"></span><button type="button" id="flow-stop" aria-label="Unpin the spark">&times;</button></div>
             <p class="rotate-hint" aria-hidden="true">Turn your phone sideways for a bigger page</p>

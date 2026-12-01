@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from xml.etree import ElementTree
 
-from PIL import Image as PILImage, ImageFilter, ImageOps, UnidentifiedImageError
+from PIL import Image as PILImage, ImageDraw, ImageFilter, ImageOps, UnidentifiedImageError
 import numpy as np
 
 MAX_FILE = 80 * 1024 * 1024
@@ -198,7 +198,7 @@ def white_paper_to_alpha(picture: PILImage.Image, strength: float = 1.0) -> PILI
     rgba[..., 1] = 34
     rgba[..., 2] = 30
     rgba[..., 3] = alpha
-    return PILImage.fromarray(rgba, mode="RGBA")
+    return PILImage.fromarray(rgba)
 
 
 def pencil_sketch(picture: PILImage.Image, strength: float = 1.0) -> PILImage.Image:
@@ -220,4 +220,48 @@ def pencil_sketch(picture: PILImage.Image, strength: float = 1.0) -> PILImage.Im
     rgba[..., 1] = 34
     rgba[..., 2] = 30
     rgba[..., 3] = alpha
-    return PILImage.fromarray(rgba, mode="RGBA")
+    return PILImage.fromarray(rgba)
+
+
+def paper_to_rgba(picture: PILImage.Image) -> PILImage.Image:
+    """Turn pure white exterior paper into transparency while keeping colored ink and enclosed white fills opaque."""
+    rgb_img = picture.convert("RGB")
+    w, h = rgb_img.size
+    rgb = np.asarray(rgb_img, dtype=np.float32)
+    min_c = rgb.min(axis=2)
+    chroma = rgb.max(axis=2) - min_c
+    # Barrier of ink/color pixels; MaxFilter(3) bridges tiny 1px gaps so enclosed white eyes/fills stay opaque.
+    ink_mask = np.where((min_c < 238.0) | (chroma > 22.0), 255, 0).astype(np.uint8)
+    wall = PILImage.fromarray(ink_mask).filter(ImageFilter.MaxFilter(3))
+    for x in range(0, w, max(1, w // 32)):
+        if wall.getpixel((x, 0)) == 0:
+            ImageDraw.floodfill(wall, (x, 0), 128)
+        if wall.getpixel((x, h - 1)) == 0:
+            ImageDraw.floodfill(wall, (x, h - 1), 128)
+    for y in range(0, h, max(1, h // 24)):
+        if wall.getpixel((0, y)) == 0:
+            ImageDraw.floodfill(wall, (0, y), 128)
+        if wall.getpixel((w - 1, y)) == 0:
+            ImageDraw.floodfill(wall, (w - 1, y), 128)
+    for corner in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        if wall.getpixel(corner) == 0:
+            ImageDraw.floodfill(wall, corner, 128)
+    bg_img = wall.point(lambda v: 255 if v == 128 else 0)
+    bg = np.asarray(bg_img) > 0
+    fringe = np.asarray(bg_img.filter(ImageFilter.MaxFilter(5))) > 0
+
+    ink_strength = np.maximum((250.0 - min_c) / 38.0, chroma / 26.0)
+    edge_alpha = np.clip(ink_strength, 0.0, 1.0)
+    edge_alpha = np.where(bg & (min_c >= 245.0) & (chroma <= 12.0), 0.0, edge_alpha)
+    alpha_f = np.where(fringe, edge_alpha, 1.0)
+
+    # Un-premultiply paper white along anti-aliased edges so lines never carry a white halo.
+    safe_a = np.maximum(alpha_f[..., None], 0.06)
+    unpremult = np.clip((rgb - 255.0 * (1.0 - alpha_f[..., None])) / safe_a, 0.0, 255.0)
+    clean_rgb = np.where((alpha_f[..., None] > 0.02) & (alpha_f[..., None] < 0.99), unpremult, rgb)
+
+    rgba = np.zeros((h, w, 4), dtype=np.uint8)
+    rgba[..., :3] = np.round(clean_rgb).astype(np.uint8)
+    rgba[..., 3] = np.round(alpha_f * 255.0).astype(np.uint8)
+    return PILImage.fromarray(rgba)
+

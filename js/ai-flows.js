@@ -1,13 +1,13 @@
 import {
-  $, S, W, H, octx, canvas, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_PENDING_SPARKS,
+  $, S, W, H, DENSITY, octx, canvas, MAX_STROKES, MAX_POINTS, MAX_LAYERS, MAX_PENDING_SPARKS,
   el, plural, clampTo, r4, message, countPoints, allStrokes, activeLayer, recount,
   logEvent, newLayer, nextSeq, postJSON, fn,
 } from './core.js';
 import {
-  inked, hasInk, docLayers, paintStack, drawStroke, rebuildAll,
+  inked, hasInk, docLayers, paintStack, paintLayer, drawStroke, rebuildAll, rasterImage,
 } from './render.js';
 import {
-  pushUndo, renderLayersPanel, shapeStroke, layerBounds, isScenery,
+  pushUndo, renderLayersPanel, shapeStroke, layerBounds, inkBounds, isScenery,
   stampStrokes, setTool, fitFocus, renderStarters, closeKit,
 } from './canvas.js';
 import { layerCanvas } from './render.js';
@@ -124,13 +124,22 @@ export function dockPanels() {
   }
 }
 
-// ---------------------------------------------------------------- Refine and Reference: pick a layer, say how
-const QUICK_REFINE = 'Clean up rough lines into smoother, more confident strokes. Keep every detail (eyes, face, markings, fills), my pose, proportions, style, and colors.';
+// ---------------------------------------------------------------- Refine Studio & Reference: preview first, refine on your terms
+const BLUE_PENCIL = '#4f8fe6';
+const QUICK_REFINE = 'Clean up rough lines into smoother, more confident strokes, close tiny accidental gaps, and keep every intentional detail, expression, pose, proportions, style, and colors.';
+const REFINE_IDEAS = [
+  { label: 'Clean & smooth', prompt: '' },
+  { label: 'More catlike', prompt: 'make it more catlike' },
+  { label: 'Rounder & cuter', prompt: 'make it rounder, cuter, with expressive eyes' },
+  { label: 'Fiercer look', prompt: 'give it a fierce, intense expression and sharper features' },
+  { label: 'Sharper angles', prompt: 'make shapes crisper with bold geometric angles' },
+  { label: 'Bolder ink', prompt: 'make main outlines bolder and taper fine details' },
+];
 const PICK = {
   refine: {
-    button: 'refine-now', title: 'Refine what?', go: 'Refine it', required: false,
-    placeholder: 'How? Optional: \u201cbigger ears\u201d, \u201csmoother lines\u201d\u2026',
-    note: 'A preview: nothing changes until you keep it.',
+    button: 'refine-now', title: 'Refine studio', go: '\u2726 Preview refinement', required: false,
+    placeholder: 'How? e.g. \u201cmake it more catlike\u201d, \u201crounder head\u201d, or leave blank to clean up\u2026',
+    note: 'Preview first \u2014 nothing changes on your layer until you click Refine now.',
   },
   reference: {
     button: 'reference-now', title: 'Side-by-side reference, matching\u2026', go: 'Show reference', required: true,
@@ -141,90 +150,69 @@ const PICK = {
 let pickMode = 'refine';
 let refinePicked = null;
 const refineSelected = new Set();
-const refineKind = layer => (layer.asset ? 'asset' : 'drawing');
+const refineKind = layer => (layer.raster && !layer.strokes.some(s => !s.erase) ? 'raster' : layer.asset ? 'asset' : 'drawing');
 
-function syncRefineCombineUI(choices) {
-  const combining = pickMode === 'refine';
-  $('refine-combine-row').hidden = !combining;
-  if (!combining) return;
-  const count = choices.filter(l => refineSelected.has(l.id)).length;
-  const multi = count >= 2;
-  const newCheck = $('refine-new-layer');
-  if (multi) {
-    newCheck.checked = true;
-    newCheck.disabled = true;
-  } else {
-    newCheck.disabled = false;
-  }
-  $('refine-all-layers').textContent = count === choices.length ? 'Just active' : `Select all (${choices.length})`;
-  $('refine-go').textContent = multi ? `Combine & refine (${count})` : newCheck.checked ? 'Refine onto new layer' : 'Refine it';
-  $('refine-note').textContent = multi
-    ? `Combines ${count} layers onto a brand-new merged layer \u2014 your originals stay untouched.`
-    : newCheck.checked ? 'Refines onto a new layer above \u2014 original stays untouched.'
-      : 'A preview: nothing changes until you keep it.';
+const STAGE_W = 500;
+const STAGE_H = 325;
+let stageCtx = null;
+
+const refineState = {
+  mode: 'strokes',     // 'strokes' | 'sculpt' | 'polish'
+  view: 'split',       // 'split' | 'after' | 'diff' | 'before'
+  splitX: 0.5,
+  strength: 1.0,
+  polishStrength: 0.75,
+  polishClose: true,
+  polishTaper: false,
+  sculptAs: 'strokes', // 'strokes' | 'guide' | 'raster'
+  disabledSteps: new Set(),
+  hoverStep: -1,
+  applying: false,
+};
+
+function ensureStageCtx() {
+  if (stageCtx) return stageCtx;
+  const stage = $('refine-stage');
+  if (!stage) return null;
+  stage.width = Math.round(STAGE_W * DENSITY);
+  stage.height = Math.round(STAGE_H * DENSITY);
+  stageCtx = stage.getContext('2d');
+  stageCtx.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
+  return stageCtx;
 }
 
-function refineThumb(layer) {
-  const thumb = document.createElement('canvas');
-  thumb.width = 144;
-  thumb.height = 96;
-  const t = thumb.getContext('2d');
-  t.fillStyle = '#ffffff';
-  t.fillRect(0, 0, 144, 96);
-  const b = layerBounds({ ...layer, strokes: layer.strokes.filter(stroke => !stroke.erase) }) || { x: 0, y: 0, w: W, h: H };
-  const sheet = layerCanvas(layer.id), k = sheet.width / W, pad = 8;
-  const fit = Math.min((144 - pad * 2) / b.w, (96 - pad * 2) / b.h);
-  const w = b.w * fit, h = b.h * fit;
-  t.drawImage(sheet, b.x * k, b.y * k, b.w * k, b.h * k, (144 - w) / 2, (96 - h) / 2, w, h);
-  return thumb;
+const currentRefineSpark = () => S.sparks.find(s => s.kind === 'refine' && s.status === 'ready')
+  || S.sparks.find(s => s.kind === 'refine' && s.status === 'pending') || null;
+
+function refineChoices(mode = pickMode, subMode = refineState.mode) {
+  const allowRaster = mode === 'reference' || subMode === 'sculpt';
+  return [...S.layers].reverse().filter(layer => layer.visible && (allowRaster ? inked(layer) : layer.strokes.some(stroke => !stroke.erase)));
 }
 
-export function openRefinePick(mode = 'refine') {
-  if (S.offline) { flashTray(OFFLINE_NOTE, true); return; }
-  if (S.sparks.some(spark => spark.kind === mode && spark.status === 'pending')) {
-    flashTray(mode === 'refine' ? '\u2726 Already refining. Keep drawing.' : '\u270b A reference is on its way. Keep drawing.');
-    return;
-  }
-  const choices = [...S.layers].reverse().filter(layer => layer.visible && (mode === 'reference' ? inked(layer) : layer.strokes.some(stroke => !stroke.erase)));
-  if (!choices.length) {
-    flashTray(mode === 'refine' && hasInk() ? 'Refine edits strokes. Draw on top of your imported layers, then refine that.'
-      : mode === 'refine' ? 'Draw something rough first, then \u2726 Refine cleans it up.'
-        : 'Draw something first: a reference matches your style.', true);
-    return;
-  }
-  closeRefinePick();
-  if (!railed()) closeSpark();
-  closeMoment();
-  pickMode = mode;
-  const text = PICK[mode];
-  $('refine-pick-title').textContent = mode === 'refine' && choices.length > 1 ? 'Refine or combine layers' : text.title;
-  $('refine-how').placeholder = mode === 'refine' && choices.length > 1
-    ? 'How? e.g. \u201ccombine & harmonize lines\u201d, \u201csmoother\u201d\u2026' : text.placeholder;
-  $('refine-how').required = text.required;
-  $('refine-how').minLength = text.required ? 2 : 0;
-  $('refine-go').textContent = text.go;
-  $('refine-note').textContent = text.note;
-  const first = refineTarget() || choices[0];
-  refinePicked = first.id;
-  refineSelected.clear();
-  refineSelected.add(first.id);
-  $('refine-new-layer').checked = false;
-  $('refine-new-layer').disabled = false;
-  const label = mode === 'reference'
-    ? { drawing: ['\u270f\ufe0f', 'match this layer\u2019s style'], asset: ['\u25c6', 'match this placed asset\u2019s style'] }
-    : { drawing: ['\u270f\ufe0f', 'your drawing'], asset: ['\u25c6', 'placed asset \u00b7 its copy here; the asset stays as it is'] };
+function renderRefineLayerList(choices) {
+  const label = pickMode === 'reference'
+    ? {
+      drawing: ['\u270f\ufe0f', 'match this layer\u2019s style'],
+      asset: ['\u25c6', 'match this placed asset\u2019s style'],
+      raster: ['\ud83d\uddbc\ufe0f', 'match this imported layer\u2019s style'],
+    }
+    : {
+      drawing: ['\u270f\ufe0f', 'your hand-drawn strokes'],
+      asset: ['\u25c6', 'placed asset \u00b7 library original stays untouched'],
+      raster: ['\ud83d\uddbc\ufe0f', 'pixel layer \u00b7 Visual Sculpt refines it'],
+    };
   $('refine-options').replaceChildren(...choices.map(layer => {
     const [icon, what] = label[refineKind(layer)];
     const option = el('button', 'refine-option');
     option.type = 'button';
     option.dataset.layerId = String(layer.id);
-    option.setAttribute('role', mode === 'refine' ? 'checkbox' : 'radio');
-    option.setAttribute('aria-checked', String(layer.id === refinePicked));
+    option.setAttribute('role', pickMode === 'refine' ? 'checkbox' : 'radio');
+    option.setAttribute('aria-checked', String(pickMode === 'refine' ? refineSelected.has(layer.id) : layer.id === refinePicked));
     const words = el('span');
     words.append(el('b', '', `${icon} ${layer.name}`), el('small', '', what));
     option.append(refineThumb(layer), words);
     option.addEventListener('click', () => {
-      if (mode === 'refine') {
+      if (pickMode === 'refine') {
         if (refineSelected.has(layer.id)) {
           if (refineSelected.size > 1) refineSelected.delete(layer.id);
         } else {
@@ -235,27 +223,188 @@ export function openRefinePick(mode = 'refine') {
           opt.setAttribute('aria-checked', String(refineSelected.has(Number(opt.dataset.layerId))));
         }
         syncRefineCombineUI(choices);
+        renderOverlay();
       } else {
         refinePicked = layer.id;
         for (const other of $('refine-options').children) other.setAttribute('aria-checked', String(other === option));
       }
-      $('refine-how').focus();
     });
     option.addEventListener('dblclick', () => $('refine-pick').requestSubmit());
     return option;
   }));
-  syncRefineCombineUI(choices);
-  $('refine-how').value = '';
-  $('refine-pick').hidden = false;
-  $(text.button).setAttribute('aria-expanded', 'true');
-  fn.syncDrawerScrim?.();
-  $('refine-how').focus({ preventScroll: true });
 }
 
-export function closeRefinePick() {
+function syncRefineCombineUI(choices = refineChoices()) {
+  const isRefine = pickMode === 'refine';
+  $('refine-modes').hidden = !isRefine;
+  $('refine-combine-row').hidden = !isRefine;
+  $('refine-options').hidden = isRefine && choices.length <= 1;
+  if (!isRefine) {
+    $('refine-prompt-wrap').hidden = false;
+    $('refine-chips').hidden = true;
+    $('refine-preview-box').hidden = true;
+    $('refine-apply').hidden = true;
+    $('refine-go').hidden = false;
+    return;
+  }
+  $('refine-pick-title').textContent = choices.length > 1
+    ? 'Refine & combine studio'
+    : `Refine studio${choices[0] ? ` \u00b7 ${choices[0].name}` : ''}`;
+  const count = choices.filter(l => refineSelected.has(l.id)).length;
+  const multi = count >= 2;
+  const newCheck = $('refine-new-layer');
+  if (multi) {
+    newCheck.checked = true;
+    newCheck.disabled = true;
+  } else {
+    newCheck.disabled = false;
+  }
+  $('refine-all-layers').hidden = choices.length < 2;
+  $('refine-all-layers').textContent = count === choices.length ? 'Just active' : `Select all (${choices.length})`;
+  syncRefineWorkbench();
+}
+
+function refineThumb(layer) {
+  const thumb = document.createElement('canvas');
+  thumb.width = 128;
+  thumb.height = 84;
+  const t = thumb.getContext('2d');
+  t.fillStyle = '#ffffff';
+  t.fillRect(0, 0, 128, 84);
+  const b = layerBounds({ ...layer, strokes: layer.strokes.filter(stroke => !stroke.erase) }) || { x: 0, y: 0, w: W, h: H };
+  const sheet = layerCanvas(layer.id), k = sheet.width / W, pad = 6;
+  const fit = Math.min((128 - pad * 2) / Math.max(1, b.w), (84 - pad * 2) / Math.max(1, b.h));
+  const w = b.w * fit, h = b.h * fit;
+  t.drawImage(sheet, b.x * k, b.y * k, b.w * k, b.h * k, (128 - w) / 2, (84 - h) / 2, w, h);
+  return thumb;
+}
+
+function setRefineMode(nextMode) {
+  refineState.mode = nextMode;
+  const choices = refineChoices('refine', nextMode);
+  if (choices.length) {
+    for (const id of [...refineSelected]) if (!choices.some(l => l.id === id)) refineSelected.delete(id);
+    if (!refineSelected.size) {
+      const first = refineTarget(nextMode === 'sculpt') || choices[0];
+      refinePicked = first.id;
+      refineSelected.add(first.id);
+    }
+    renderRefineLayerList(choices);
+  }
+  document.querySelectorAll('#refine-modes [data-refine-mode]').forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.refineMode === nextMode));
+  });
+  syncRefineCombineUI(choices);
+  renderOverlay();
+}
+
+function setRefineView(view) {
+  refineState.view = view;
+  document.querySelectorAll('#refine-views [data-refine-view]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.refineView === view));
+  });
+  syncRefineWorkbench();
+  renderOverlay();
+}
+
+function setSplitPosition(normX) {
+  refineState.splitX = clampTo(normX, 0.04, 0.96);
+  $('refine-stage-split')?.style.setProperty('--split', String(refineState.splitX));
+  $('refine-curtain-line')?.style.setProperty('--split', String(refineState.splitX));
+  renderRefineStage();
+  renderOverlay();
+}
+
+export function openRefinePick(mode = 'refine') {
+  if (S.offline && mode !== 'refine') { flashTray(OFFLINE_NOTE, true); return; }
+  if (mode === 'reference' && S.sparks.some(spark => spark.kind === 'reference' && spark.status === 'pending')) {
+    flashTray('\u270b A reference is on its way. Keep drawing.');
+    return;
+  }
+  let subMode = S.offline && mode === 'refine' ? 'polish' : refineState.mode;
+  let choices = refineChoices(mode, subMode);
+  if (mode === 'refine' && !choices.length && !S.offline) {
+    const sculptChoices = refineChoices('refine', 'sculpt');
+    if (sculptChoices.length) {
+      subMode = 'sculpt';
+      refineState.mode = 'sculpt';
+      choices = sculptChoices;
+    }
+  }
+  if (!choices.length) {
+    flashTray(mode === 'refine' ? 'Draw or import something on a visible layer first, then \u2726 Refine previews edits.'
+      : 'Draw something first: a reference matches your style.', true);
+    return;
+  }
+  if (!railed()) closeSpark();
+  closeMoment();
+  pickMode = mode;
+  const text = PICK[mode];
+  $('refine-pick-title').textContent = mode === 'refine'
+    ? (choices.length > 1 ? 'Refine & combine studio' : 'Refine studio')
+    : text.title;
+  $('refine-how').placeholder = text.placeholder;
+  $('refine-how').required = text.required;
+  $('refine-how').minLength = text.required ? 2 : 0;
+
+  const existing = mode === 'refine' ? currentRefineSpark() : null;
+  if (existing) {
+    refineState.mode = existing.result?.mode === 'sculpt' || existing.reqMode === 'sculpt' ? 'sculpt' : 'strokes';
+    refineSelected.clear();
+    if (existing.combine?.sourceIds?.length) existing.combine.sourceIds.forEach(id => refineSelected.add(id));
+    else if (existing.layerId) refineSelected.add(existing.layerId);
+    if (!refineSelected.size) refineSelected.add(choices[0].id);
+    refinePicked = [...refineSelected][0];
+    $('refine-new-layer').checked = !!existing.combine?.newLayer;
+    if (existing.rawHow !== undefined) $('refine-how').value = existing.rawHow;
+  } else {
+    refineState.mode = subMode;
+    const first = refineTarget(subMode === 'sculpt') || choices[0];
+    refinePicked = first.id;
+    refineSelected.clear();
+    refineSelected.add(first.id);
+    $('refine-new-layer').checked = false;
+    $('refine-new-layer').disabled = false;
+    $('refine-how').value = '';
+  }
+
+  document.querySelectorAll('#refine-modes [data-refine-mode]').forEach(btn => {
+    btn.setAttribute('aria-selected', String(btn.dataset.refineMode === refineState.mode));
+    if (btn.dataset.refineMode !== 'polish') btn.disabled = S.offline;
+  });
+  $('refine-chips').replaceChildren(...REFINE_IDEAS.map(item => {
+    const chip = el('button', 'refine-chip', item.label);
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      $('refine-how').value = item.prompt;
+      syncRefineWorkbench();
+      if (!S.offline) $('refine-pick').requestSubmit();
+    });
+    return chip;
+  }));
+
+  renderRefineLayerList(choices);
+  syncRefineCombineUI(choices);
+  $('refine-pick').hidden = false;
+  for (const m of Object.keys(PICK)) $(PICK[m].button).setAttribute('aria-expanded', String(m === mode));
+  fn.syncDrawerScrim?.();
+  renderOverlay();
+  if (mode === 'reference' || refineState.mode !== 'polish') $('refine-how').focus({ preventScroll: true });
+}
+
+export function closeRefinePick({ discard = false } = {}) {
+  if (discard) {
+    const existing = currentRefineSpark();
+    if (existing) {
+      S.sparks.splice(S.sparks.indexOf(existing), 1);
+    }
+  }
+  refineState.hoverStep = -1;
   $('refine-pick').hidden = true;
   for (const mode of Object.keys(PICK)) $(PICK[mode].button).setAttribute('aria-expanded', 'false');
   fn.syncDrawerScrim?.();
+  renderOverlay();
+  renderTray();
 }
 fn.closeRefinePick = closeRefinePick;
 
@@ -350,34 +499,95 @@ async function loadImage(src) {
   return img;
 }
 
+function normalizeRefineSteps(result) {
+  if (Array.isArray(result.steps) && result.steps.length) {
+    return result.steps.map((step, idx) => ({
+      label: (step.label || `Step ${idx + 1}`).trim(),
+      edits: Array.isArray(step.edits) ? step.edits : [],
+      add: Array.isArray(step.add) ? step.add : [],
+    })).filter(step => step.edits.length || step.add.length);
+  }
+  const steps = [];
+  const editLabels = {
+    smooth: 'Smooth rough lines', taper: 'Taper stroke tips', line: 'Straighten lines',
+    curve: 'Curve arcs', circle: 'Round into circles', ellipse: 'Shape ovals',
+    close: 'Close gaps', delete: 'Remove old strokes', transform: 'Reshape proportions',
+    restyle: 'Adjust ink & fills',
+  };
+  const byOp = new Map();
+  for (const edit of result.edits || []) {
+    byOp.set(edit.op, [...(byOp.get(edit.op) || []), edit]);
+  }
+  for (const [op, edits] of byOp) {
+    const count = new Set(edits.flatMap(e => e.strokes || [])).size;
+    steps.push({ label: `${editLabels[op] || op} (${count})`, edits, add: [] });
+  }
+  if (result.add?.length) {
+    steps.push({ label: `Add ${plural(result.add.length, 'new stroke')}`, edits: [], add: result.add });
+  }
+  return steps;
+}
+
 export async function startSpark(kind, prompt, label = prompt, combineOpts = null) {
+  const layered = kind === 'refine';
+  if (layered) {
+    for (let i = S.sparks.length - 1; i >= 0; i--) {
+      if (S.sparks[i].kind === 'refine') S.sparks.splice(i, 1);
+    }
+    refineState.disabledSteps.clear();
+    refineState.hoverStep = -1;
+  }
   if (pendingCount() >= MAX_PENDING_SPARKS) {
     flashTray('Three AI requests are already running. Keep drawing; they\'ll land soon.', true);
     return;
   }
   const title = $('title').value.trim().slice(0, 120);
-  const layered = kind === 'refine';
+  const reqMode = layered && combineOpts?.reqMode === 'sculpt' ? 'sculpt' : 'strokes';
   let target = null;
   let requestLayers = docLayers();
   let targetIndex = 0;
-  let sourceStrokes = null;
+  let sourceStrokes = [];
   let combineMeta = null;
 
   if (layered) {
     if (combineOpts?.sourceLayers?.length) {
       const selected = combineOpts.sourceLayers;
       const mergedStrokes = selected.flatMap(l => l.strokes.filter(s => !s.erase));
-      if (!mergedStrokes.length) { flashTray('Selected layers have no strokes to refine.', true); return; }
+      const singleRaster = selected.length === 1 ? selected[0].raster : null;
+      if (!mergedStrokes.length && !(reqMode === 'sculpt' && selected.some(l => inked(l)))) {
+        flashTray('Selected layers have no strokes to refine.', true);
+        return;
+      }
       const selectedSet = new Set(selected);
       const contextLayers = S.layers.filter(l => !selectedSet.has(l)).slice(0, MAX_LAYERS - 1);
       const combinedName = selected.length > 1
         ? `Combined (${selected.map(l => l.name).join(' + ')})`.slice(0, 40)
         : `${selected[0].name} refined`.slice(0, 40);
-      const virtualLayer = { name: combinedName, visible: true, opacity: 1, strokes: mergedStrokes };
-      const contextDocs = contextLayers.map(({ name, visible, opacity, strokes, asset, raster }) => ({
-        name, visible, opacity, strokes, ...(asset ? { asset } : {}), ...(raster ? { raster } : {}),
-      }));
-      requestLayers = [...contextDocs, virtualLayer];
+      if (selected.length > 1 && reqMode === 'sculpt' && selected.some(l => l.raster)) {
+        // Composite selected layers for multi-layer sculpt
+        const sheet = document.createElement('canvas');
+        sheet.width = W;
+        sheet.height = H;
+        const g = sheet.getContext('2d');
+        paintStack(g, selected);
+        const dataUrl = sheet.toDataURL('image/png');
+        const rasterId = S.offline ? dataUrl : (await postJSON('/api/rasters', JSON.stringify({ image: dataUrl }))).id;
+        rasterImage(rasterId);
+        const virtualLayer = { name: combinedName, visible: true, opacity: 1, strokes: [], raster: { id: rasterId, x: 0, y: 0, w: 1, h: 1 } };
+        const contextDocs = contextLayers.map(({ name, visible, opacity, strokes, asset, raster }) => ({
+          name, visible, opacity, strokes, ...(asset ? { asset } : {}), ...(raster ? { raster } : {}),
+        }));
+        requestLayers = [...contextDocs, virtualLayer];
+      } else {
+        const virtualLayer = {
+          name: combinedName, visible: true, opacity: 1, strokes: mergedStrokes,
+          ...(singleRaster ? { raster: singleRaster } : {}),
+        };
+        const contextDocs = contextLayers.map(({ name, visible, opacity, strokes, asset, raster }) => ({
+          name, visible, opacity, strokes, ...(asset ? { asset } : {}), ...(raster ? { raster } : {}),
+        }));
+        requestLayers = [...contextDocs, virtualLayer];
+      }
       targetIndex = requestLayers.length - 1;
       sourceStrokes = mergedStrokes;
       target = selected[selected.length - 1];
@@ -387,7 +597,7 @@ export async function startSpark(kind, prompt, label = prompt, combineOpts = nul
         sourceIds: selected.map(l => l.id),
       };
     } else {
-      target = refineTarget(false);
+      target = refineTarget(reqMode === 'sculpt');
       if (!target) {
         flashTray('Nothing to work from yet: draw something, or select a layer with ink.', true);
         return;
@@ -396,18 +606,22 @@ export async function startSpark(kind, prompt, label = prompt, combineOpts = nul
       sourceStrokes = target.strokes.slice();
     }
   }
-  const body = JSON.stringify(layered ? { prompt, title, target: targetIndex, layers: requestLayers }
+  const body = JSON.stringify(layered ? { prompt, title, mode: reqMode, target: targetIndex, layers: requestLayers }
     : { prompt, title, layers: requestLayers });
   if (new Blob([body]).size > 2 * 1024 * 1024) {
     flashTray('This drawing is too big to send to AI (2 MiB limit).', true);
     return;
   }
-  const spark = { kind, prompt, label, status: 'pending', layerId: target?.id, source: sourceStrokes, combine: combineMeta };
+  const spark = {
+    kind, prompt, label, reqMode, rawHow: combineOpts?.rawHow ?? '',
+    status: 'pending', layerId: target?.id, source: sourceStrokes, combine: combineMeta,
+  };
   S.sparks.push(spark);
   clearTimeout(S.trayTimer);
   S.trayTimer = null;
   animate();
   renderTray();
+  syncRefineWorkbench();
   try {
     const result = await postJSON(`/api/sparks/${kind}`, body);
     if (kind === 'moment') {
@@ -415,6 +629,18 @@ export async function startSpark(kind, prompt, label = prompt, combineOpts = nul
       result.strokes = await pictureStrokes(dataBlob(result.backdrop), { ai: true },
         { box: { x: 0, y: 0, w: W, h: H }, budget: Math.min(MAX_POINTS * 0.5, MAX_POINTS - S.pointCount - 200) });
       if (!result.strokes.length) throw new Error('there were no lines to trace in what came back. Try other words.');
+    } else if (kind === 'refine' && result.mode === 'sculpt') {
+      const rasterId = S.offline ? result.image : (await postJSON('/api/rasters', JSON.stringify({ image: result.image }))).id;
+      spark.sculptRasterId = rasterId;
+      rasterImage(rasterId);
+      spark.sculptImg = await loadImage(result.image);
+      spark.sculptTraced = await pictureStrokes(dataBlob(result.image), { ai: true },
+        { box: { x: 0, y: 0, w: W, h: H }, budget: Math.min(MAX_POINTS * 0.55, MAX_POINTS - S.pointCount - 120) });
+      if (!spark.sculptTraced.length && refineState.sculptAs !== 'raster') {
+        refineState.sculptAs = 'raster';
+      }
+    } else if (kind === 'refine') {
+      result.steps = normalizeRefineSteps(result);
     }
     if (!S.sparks.includes(spark)) return;
     spark.result = result;
@@ -428,6 +654,7 @@ export async function startSpark(kind, prompt, label = prompt, combineOpts = nul
   }
   animate();
   renderTray();
+  syncRefineWorkbench();
 }
 
 function addAiLayer(spark, name, { opacity = 1, at = 'below' } = {}) {
@@ -492,10 +719,60 @@ function resample(pts, step) {
 const centroid = pts => pts.reduce((c, p) => [c[0] + p[0] / pts.length, c[1] + p[1] / pts.length], [0, 0]);
 const turning = pts => Math.sign(pts.reduce((a, p, i) => { const q = pts[(i + 1) % pts.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) || 1;
 
+function smoothOpenSegment(seg) {
+  if (seg.length < 3) return seg;
+  const even = resample(seg, 4), n = even.length;
+  const k = clampTo(Math.round(pathLength(seg) / 95), 1, 5);
+  let out = even.map((p, i) => {
+    const reach = Math.min(k, i, n - 1 - i);
+    let x = 0, y = 0, c = 0;
+    for (let j = -reach; j <= reach; j++) { const q = even[i + j]; x += q[0]; y += q[1]; c++; }
+    return [x / c, y / c, p[2]];
+  });
+  for (let round = 0; round < 2; round++) {
+    const next = [out[0]];
+    for (let i = 0; i < out.length - 1; i++) {
+      const a = out[i], b = out[i + 1];
+      next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25, a[2]], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75, b[2]]);
+    }
+    next.push(out[out.length - 1]);
+    out = next;
+  }
+  return simplifyChain(out, 0.55);
+}
+
 const REFINE_SHAPES = {
   smooth(pts) {
     if (pts.length < 3) return pts;
-    const closed = looksClosed(pts), even = resample(pts, 4), n = even.length;
+    const closed = looksClosed(pts);
+    // Preserve intentional sharp corners (e.g. pointed cat ears, zigzags, triangle noses)
+    const clean = simplifyChain(pts, 1.5);
+    if (!closed && clean.length >= 3) {
+      const corners = [0];
+      for (let i = 1; i < clean.length - 1; i++) {
+        const ax = clean[i][0] - clean[i - 1][0], ay = clean[i][1] - clean[i - 1][1];
+        const bx = clean[i + 1][0] - clean[i][0], by = clean[i + 1][1] - clean[i][1];
+        const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+        if (la > 4 && lb > 4 && (ax * bx + ay * by) / (la * lb) < 0.45) {
+          let best = 0, bestD = Infinity;
+          for (let j = 0; j < pts.length; j++) {
+            const d = Math.hypot(pts[j][0] - clean[i][0], pts[j][1] - clean[i][1]);
+            if (d < bestD) { bestD = d; best = j; }
+          }
+          if (best > corners[corners.length - 1] + 1 && best < pts.length - 2) corners.push(best);
+        }
+      }
+      if (corners.length > 1) {
+        corners.push(pts.length - 1);
+        const joined = [];
+        for (let s = 0; s < corners.length - 1; s++) {
+          const piece = smoothOpenSegment(pts.slice(corners[s], corners[s + 1] + 1));
+          joined.push(...(s ? piece.slice(1) : piece));
+        }
+        return joined;
+      }
+    }
+    const even = resample(pts, 4), n = even.length;
     const k = clampTo(Math.round(pathLength(pts) / 90), 1, 5);
     let out = even.map((p, i) => {
       const reach = closed ? k : Math.min(k, i, n - 1 - i);
@@ -513,6 +790,18 @@ const REFINE_SHAPES = {
       out = next;
     }
     return simplifyChain(out, 0.6);
+  },
+  taper(pts) {
+    if (pts.length < 2) return pts;
+    const dense = pts.length < 9 ? resample(pts, Math.max(2, pathLength(pts) / 14)) : pts;
+    const n = dense.length;
+    return dense.map(([x, y, pr], i) => {
+      const t = i / Math.max(1, n - 1);
+      const edge = Math.min(t, 1 - t);
+      const u = clampTo(edge / 0.24, 0, 1);
+      const ramp = 0.26 + 0.74 * (u * u * (3 - 2 * u));
+      return [x, y, clampTo(pr * ramp, 0.14, 1)];
+    });
   },
   line(pts) {
     const c = centroid(pts);
@@ -564,100 +853,730 @@ const REFINE_SHAPES = {
   },
 };
 
-function applyEdits(strokes, edits) {
+function sampleChainAt(pts, u) {
+  if (pts.length <= 1) return pts[0] || [0, 0, 0.5];
+  const pos = clampTo(u, 0, 1) * (pts.length - 1);
+  const idx = Math.min(pts.length - 2, Math.floor(pos));
+  const f = pos - idx;
+  const a = pts[idx], b = pts[idx + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+function blendPxChains(orig, shaped, strength) {
+  if (Math.abs(strength - 1) < 0.01 || orig.length < 2 || shaped.length < 2) return shaped;
+  const n = Math.max(orig.length, shaped.length);
+  return Array.from({ length: n }, (_, i) => {
+    const u = i / Math.max(1, n - 1);
+    const a = sampleChainAt(orig, u), b = sampleChainAt(shaped, u);
+    return [a[0] + (b[0] - a[0]) * strength, a[1] + (b[1] - a[1]) * strength, clampTo(a[2] + (b[2] - a[2]) * strength, 0.05, 1)];
+  });
+}
+
+const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+function applyEdits(strokes, edits, strength = 1) {
   const out = strokes.slice(), gone = new Set();
   for (const edit of edits || []) {
-    const at = edit.strokes.filter(i => out[i] && !out[i].erase && !gone.has(i));
+    const at = (edit.strokes || []).filter(i => out[i] && !out[i].erase && !gone.has(i));
     if (!at.length) continue;
     if (edit.op === 'delete') { at.forEach(i => gone.add(i)); continue; }
+    if (edit.op === 'restyle') {
+      for (const i of at) {
+        const next = { ...out[i], ai: true };
+        if (edit.color && VALID_HEX_RE.test(edit.color)) next.color = edit.color.toLowerCase();
+        if (edit.fill) {
+          if (edit.fill.toLowerCase() === 'none') next.fill = null;
+          else if (VALID_HEX_RE.test(edit.fill)) next.fill = edit.fill.toLowerCase();
+        }
+        if (edit.width && edit.width > 0) {
+          const w = out[i].width + (edit.width - out[i].width) * clampTo(strength, 0, 1.25);
+          next.width = clampTo(Math.round(w * 10) / 10, 1, 40);
+        }
+        out[i] = next;
+      }
+      continue;
+    }
     if (edit.op === 'transform') {
       const all = at.flatMap(i => toPx(out[i].points));
       const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
       const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-      const k = edit.scale || 1, a = (edit.rotate || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+      const baseK = edit.scale || 1;
+      const rawKx = baseK * (edit.sx || 1), rawKy = baseK * (edit.sy || 1);
+      const kx = Math.max(0.15, 1 + (rawKx - 1) * strength);
+      const ky = Math.max(0.15, 1 + (rawKy - 1) * strength);
+      const a = ((edit.rotate || 0) * strength) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
+      const tx = (edit.dx || 0) * strength, ty = (edit.dy || 0) * strength;
       for (const i of at) {
         const moved = toPx(out[i].points).map(([x, y, pr]) => {
-          const dx = (x - cx) * k, dy = (y - cy) * k;
-          return [cx + dx * cos - dy * sin + (edit.dx || 0), cy + dx * sin + dy * cos + (edit.dy || 0), pr];
+          const dx = (x - cx) * kx, dy = (y - cy) * ky;
+          return [cx + dx * cos - dy * sin + tx, cy + dx * sin + dy * cos + ty, pr];
         });
-        out[i] = { ...out[i], points: fromPx(moved), width: clampTo(Math.round(out[i].width * Math.sqrt(k) * 10) / 10, 1, 40), ai: true };
+        out[i] = { ...out[i], points: fromPx(moved), width: clampTo(Math.round(out[i].width * Math.sqrt(kx * ky) * 10) / 10, 1, 40), ai: true };
       }
       continue;
     }
     const shape = REFINE_SHAPES[edit.op];
     if (!shape) continue;
-    for (const i of at) out[i] = { ...out[i], points: fromPx(shape(toPx(out[i].points))), ai: true };
+    for (const i of at) {
+      const origPx = toPx(out[i].points);
+      const shapedPx = shape(origPx);
+      const finalPx = edit.op === 'close' ? shapedPx : blendPxChains(origPx, shapedPx, strength);
+      const next = { ...out[i], points: fromPx(finalPx), ai: true };
+      if (edit.op === 'close' && edit.fill && VALID_HEX_RE.test(edit.fill)) next.fill = edit.fill.toLowerCase();
+      out[i] = next;
+    }
   }
-  return { strokes: out.filter((_, i) => !gone.has(i)) };
+  const removed = [...gone].map(i => strokes[i]).filter(Boolean);
+  return { strokes: out.filter((_, i) => !gone.has(i)), removed, gone };
+}
+
+function computeLocalPolish(strokes) {
+  const edits = [];
+  strokes.forEach((s, i) => {
+    if (s.erase || s.points.length < 2) return;
+    const px = toPx(s.points);
+    if (px.length >= 3) edits.push({ op: 'smooth', strokes: [i] });
+    if (refineState.polishClose && px.length >= 5) {
+      const d = Math.hypot(px[0][0] - px[px.length - 1][0], px[0][1] - px[px.length - 1][1]);
+      const len = pathLength(px);
+      if (d >= 1.5 && d <= Math.min(34, len * 0.16)) edits.push({ op: 'close', strokes: [i] });
+    }
+    if (refineState.polishTaper && !looksClosed(px) && !s.fill && px.length >= 3) {
+      edits.push({ op: 'taper', strokes: [i] });
+    }
+  });
+  return applyEdits(strokes, edits, refineState.polishStrength);
+}
+
+function activePlanForSpark(spark) {
+  const result = spark.result || {};
+  const steps = result.steps?.length ? result.steps : normalizeRefineSteps(result);
+  if (!steps.length) {
+    return { steps: [], edits: result.edits || [], add: result.add || [], hoverStrokes: [] };
+  }
+  const edits = [];
+  const add = [];
+  steps.forEach((step, idx) => {
+    if (refineState.disabledSteps.has(idx)) return;
+    if (step.edits?.length) edits.push(...step.edits);
+    if (step.add?.length) add.push(...step.add);
+  });
+  return { steps, edits, add };
 }
 
 function refinedStrokes(spark, layer) {
-  spark.applied ||= applyEdits(spark.source, spark.result.edits);
-  const next = [...spark.applied.strokes, ...(spark.result.add || [])];
+  if (spark.result?.mode === 'sculpt') {
+    const traced = spark.sculptTraced || [];
+    const since = !spark.combine && layer ? layer.strokes.filter(stroke => !spark.source.includes(stroke)) : [];
+    return { next: traced, changed: traced, removed: spark.source.filter(s => !s.erase), since };
+  }
+  const { edits, add, steps } = activePlanForSpark(spark);
+  const applied = applyEdits(spark.source, edits, refineState.strength);
+  const next = [...applied.strokes, ...add];
   const changed = next.filter(stroke => !spark.source.includes(stroke));
   const since = !spark.combine && layer ? layer.strokes.filter(stroke => !spark.source.includes(stroke)) : [];
-  return { next, changed, since };
+  let hoverStrokes = [];
+  const h = refineState.hoverStep;
+  if (h >= 0 && steps[h] && !refineState.disabledSteps.has(h)) {
+    const step = steps[h];
+    const touchedIds = new Set((step.edits || []).flatMap(e => e.strokes || []));
+    const survivorMap = [];
+    spark.source.forEach((_, idx) => { if (!applied.gone.has(idx)) survivorMap.push(idx); });
+    const touchedStrokes = applied.strokes.filter((_, outIdx) => touchedIds.has(survivorMap[outIdx]));
+    hoverStrokes = [...touchedStrokes, ...(step.add || [])];
+  }
+  return { next, changed, removed: applied.removed, hoverStrokes, since };
 }
 
 function planCode(result) {
+  if (result?.mode === 'sculpt') return 'sculpt(visual redraw)';
   const list = ids => ids.map(i => `S${i}`).join(', ');
   return [...(result.edits || []).map(edit => {
     if (edit.op !== 'transform') return `${edit.op}(${list(edit.strokes)})`;
     const args = [list(edit.strokes)];
-    if (Math.abs(edit.scale - 1) > 0.009) args.push(`\u00d7${Math.round(edit.scale * 100) / 100}`);
+    if (Math.abs((edit.scale || 1) - 1) > 0.009) args.push(`\u00d7${Math.round(edit.scale * 100) / 100}`);
+    if (Math.abs((edit.sx || 1) - 1) > 0.009 || Math.abs((edit.sy || 1) - 1) > 0.009) {
+      args.push(`${Math.round((edit.sx || 1) * 100) / 100}:${Math.round((edit.sy || 1) * 100) / 100}`);
+    }
     if (edit.rotate) args.push(`${Math.round(edit.rotate)}\u00b0`);
-    if (edit.dx || edit.dy) args.push(`\u2192${Math.round(edit.dx)},${Math.round(edit.dy)}`);
+    if (edit.dx || edit.dy) args.push(`\u2192${Math.round(edit.dx || 0)},${Math.round(edit.dy || 0)}`);
     return `transform(${args.join(', ')})`;
   }), ...(result.add?.length ? [`add(${result.add.length} new)`] : [])].join(' \u00b7 ');
 }
 
-function editSummary(result) {
-  const words = { smooth: 'smoothed', line: 'straightened', curve: 'curved', circle: 'rounded', ellipse: 'made oval', close: 'closed', delete: 'removed' };
+function editSummary(result, activeEdits = null, activeAdds = null) {
+  if (result?.mode === 'sculpt') return 'visual sculpt ready';
+  const words = {
+    smooth: 'smoothed', taper: 'tapered', line: 'straightened', curve: 'curved',
+    circle: 'rounded', ellipse: 'made oval', close: 'closed', delete: 'removed', restyle: 'restyled',
+  };
   const count = {};
-  for (const edit of result.edits || []) {
+  for (const edit of activeEdits || result?.edits || []) {
     const word = edit.op === 'transform'
-      ? (edit.scale > 1.01 ? 'made bigger' : edit.scale < 0.99 ? 'made smaller' : edit.rotate ? 'turned' : 'moved')
+      ? ((edit.scale || 1) > 1.01 ? 'scaled up' : (edit.scale || 1) < 0.99 ? 'scaled down' : edit.rotate ? 'turned' : 'reshaped')
       : words[edit.op];
-    if (word) count[word] = (count[word] || 0) + edit.strokes.length;
+    if (word) count[word] = (count[word] || 0) + (edit.strokes?.length || 0);
   }
-  if (result.add?.length) count.added = result.add.length;
+  const addList = activeAdds ?? result?.add;
+  if (addList?.length) count.added = addList.length;
   return Object.entries(count).map(([word, n]) => `${word} ${n}`).join(' \u00b7 ') || 'no changes';
 }
 
+function computeRefinePreviewState() {
+  const spark = S.peeking ? null : currentRefineSpark();
+  const panelOpen = !$('refine-pick')?.hidden && pickMode === 'refine';
+  if (!spark && !panelOpen) return null;
+
+  // 1. Active ready AI spark (Smart Strokes or Visual Sculpt)
+  if (spark?.status === 'ready' && (!panelOpen || refineState.mode !== 'polish')) {
+    const target = S.layers.find(l => l.id === spark.layerId);
+    if (!spark.combine && !target) return null;
+    if (spark.result?.mode === 'sculpt') {
+      const traced = spark.sculptTraced || [];
+      const guideStrokes = traced.map(s => ({ ...s, color: BLUE_PENCIL }));
+      const rasterSpec = spark.sculptRasterId ? { id: spark.sculptRasterId, x: 0, y: 0, w: 1, h: 1 } : null;
+      let afterLayers;
+      if (spark.combine) {
+        const hiddenSet = new Set(spark.combine.sourceIds);
+        const kept = S.layers.filter(l => !hiddenSet.has(l.id));
+        const newL = refineState.sculptAs === 'raster' && rasterSpec
+          ? { name: spark.combine.name, visible: true, opacity: 1, strokes: [], raster: rasterSpec }
+          : refineState.sculptAs === 'guide'
+            ? { name: spark.combine.name, visible: true, opacity: 0.58, strokes: guideStrokes }
+            : { name: spark.combine.name, visible: true, opacity: 1, strokes: traced };
+        afterLayers = refineState.sculptAs === 'guide' ? [...S.layers, newL] : [...kept, newL];
+      } else if (refineState.sculptAs === 'guide') {
+        const idx = S.layers.indexOf(target);
+        afterLayers = [
+          ...S.layers.slice(0, idx),
+          { name: `\u2726 ${spark.label} guide`, visible: true, opacity: 0.58, strokes: guideStrokes },
+          ...S.layers.slice(idx),
+        ];
+      } else if (refineState.sculptAs === 'raster' && rasterSpec) {
+        afterLayers = S.layers.map(l => (l === target ? { ...l, strokes: [], raster: rasterSpec } : l));
+      } else {
+        const since = target.strokes.filter(s => !spark.source.includes(s));
+        afterLayers = S.layers.map(l => (l === target ? { ...l, raster: null, strokes: [...traced, ...since] } : l));
+      }
+      const focusSource = spark.combine
+        ? S.layers.filter(l => spark.combine.sourceIds.includes(l.id))
+        : [target];
+      const boxes = focusSource.map(layerBounds).filter(Boolean);
+      const tBox = inkBounds(traced);
+      if (tBox) boxes.push(tBox);
+      return {
+        hasChanges: true,
+        spark,
+        mode: 'sculpt',
+        afterLayers,
+        changed: refineState.sculptAs === 'guide' ? guideStrokes : traced,
+        removed: refineState.sculptAs === 'guide' ? [] : spark.source.filter(s => !s.erase),
+        hoverStrokes: [],
+        focusBounds: unionBoxes(boxes),
+      };
+    }
+
+    const { next, changed, removed, hoverStrokes, since } = refinedStrokes(spark, target);
+    const prog = revealProgress(spark);
+    const fresh = revealed(changed, prog);
+    let afterLayers;
+    if (spark.combine) {
+      const hiddenSet = new Set(spark.combine.sourceIds);
+      afterLayers = [
+        ...S.layers.filter(l => !hiddenSet.has(l.id)),
+        { name: spark.combine.name, visible: true, opacity: 1, strokes: [...next.filter(s => !changed.includes(s)), ...fresh] },
+      ];
+    } else {
+      afterLayers = S.layers.map(l => (l === target ? { ...l, strokes: [...next.filter(s => !changed.includes(s)), ...fresh, ...since] } : l));
+    }
+    const boxes = [inkBounds(spark.source), inkBounds(next)].filter(Boolean);
+    return {
+      hasChanges: changed.length > 0 || removed.length > 0,
+      spark,
+      mode: 'strokes',
+      afterLayers,
+      changed: fresh,
+      removed,
+      hoverStrokes,
+      focusBounds: unionBoxes(boxes),
+    };
+  }
+
+  // 2. Panel is open: Instant Polish live preview OR zoomed stage inspection before running AI
+  if (!panelOpen) return null;
+  const selectedLayers = S.layers.filter(l => l.visible && refineSelected.has(l.id));
+  if (!selectedLayers.length) return null;
+  const boxes = selectedLayers.map(layerBounds).filter(Boolean);
+  const focusBounds = unionBoxes(boxes);
+
+  const howText = $('refine-how')?.value.trim() || '';
+  if (refineState.mode === 'polish' || (refineState.mode === 'strokes' && !spark && !howText)) {
+    const merged = selectedLayers.flatMap(l => l.strokes.filter(s => !s.erase));
+    if (!merged.length) return { hasChanges: false, mode: refineState.mode, afterLayers: S.layers, changed: [], removed: [], hoverStrokes: [], focusBounds };
+    const makeNew = selectedLayers.length > 1 || $('refine-new-layer')?.checked;
+    let afterLayers;
+    let changed = [];
+    if (makeNew) {
+      const polished = computeLocalPolish(merged);
+      changed = polished.strokes.filter(s => !merged.includes(s));
+      const hiddenSet = new Set(selectedLayers.map(l => l.id));
+      afterLayers = [
+        ...S.layers.filter(l => !hiddenSet.has(l.id)),
+        { name: 'Polished', visible: true, opacity: 1, strokes: polished.strokes },
+      ];
+    } else {
+      const target = selectedLayers[0];
+      const polished = computeLocalPolish(target.strokes);
+      changed = polished.strokes.filter(s => !target.strokes.includes(s));
+      afterLayers = S.layers.map(l => (l === target ? { ...l, strokes: polished.strokes } : l));
+    }
+    return {
+      hasChanges: changed.length > 0,
+      mode: refineState.mode === 'polish' ? 'polish' : 'quick-preview',
+      afterLayers,
+      changed,
+      removed: [],
+      hoverStrokes: [],
+      focusBounds,
+    };
+  }
+
+  return {
+    hasChanges: false,
+    spark,
+    mode: refineState.mode,
+    afterLayers: S.layers,
+    changed: [],
+    removed: [],
+    hoverStrokes: [],
+    focusBounds,
+  };
+}
+
+function unionBoxes(boxes) {
+  if (!boxes.length) return { x: W * 0.1, y: H * 0.1, w: W * 0.8, h: H * 0.8 };
+  const x0 = Math.min(...boxes.map(b => b.x));
+  const y0 = Math.min(...boxes.map(b => b.y));
+  const x1 = Math.max(...boxes.map(b => b.x + b.w));
+  const y1 = Math.max(...boxes.map(b => b.y + b.h));
+  return { x: x0, y: y0, w: Math.max(40, x1 - x0), h: Math.max(40, y1 - y0) };
+}
+
+function paintSceneView(ctx, width, height, state, view, txFn) {
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  const drawWorld = fnPaint => {
+    ctx.save();
+    txFn(ctx);
+    fnPaint(ctx);
+    ctx.restore();
+  };
+
+  if (!state.hasChanges || view === 'before') {
+    drawWorld(c => paintStack(c, S.layers));
+    ctx.restore();
+    return;
+  }
+
+  if (view === 'after') {
+    drawWorld(c => {
+      paintStack(c, state.afterLayers);
+      if (state.changed.length && state.mode !== 'sculpt') {
+        c.save();
+        c.globalAlpha = 0.35;
+        c.shadowColor = '#a78bfa';
+        c.shadowBlur = 10;
+        state.changed.forEach(s => drawStroke(c, s));
+        c.restore();
+      }
+    });
+  } else if (view === 'diff') {
+    drawWorld(c => {
+      c.save();
+      c.globalAlpha = 0.22;
+      paintStack(c, S.layers);
+      c.restore();
+      if (state.removed.length) {
+        c.save();
+        c.globalAlpha = 0.5;
+        state.removed.forEach(s => drawStroke(c, { ...s, color: '#ef4444', fill: null }));
+        c.restore();
+      }
+      if (state.mode === 'sculpt') {
+        paintStack(c, state.afterLayers);
+      } else {
+        c.save();
+        c.shadowColor = '#7c3aed';
+        c.shadowBlur = 9;
+        state.changed.forEach(s => drawStroke(c, s));
+        c.restore();
+      }
+    });
+  } else {
+    // 'split' Before | After curtain
+    const splitPx = width * refineState.splitX;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, splitPx, height);
+    ctx.clip();
+    drawWorld(c => paintStack(c, S.layers));
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(splitPx, 0, width - splitPx, height);
+    ctx.clip();
+    drawWorld(c => {
+      paintStack(c, state.afterLayers);
+      if (state.changed.length && state.mode !== 'sculpt') {
+        c.save();
+        c.globalAlpha = 0.3;
+        c.shadowColor = '#a78bfa';
+        c.shadowBlur = 9;
+        state.changed.forEach(s => drawStroke(c, s));
+        c.restore();
+      }
+    });
+    ctx.restore();
+  }
+
+  if (state.hoverStrokes?.length) {
+    drawWorld(c => {
+      c.save();
+      c.shadowColor = '#f59e0b';
+      c.shadowBlur = 14;
+      c.globalAlpha = 0.92;
+      state.hoverStrokes.forEach(s => drawStroke(c, { ...s, color: '#d97706' }));
+      c.restore();
+    });
+  }
+  ctx.restore();
+}
+
+function renderRefineStage(state = computeRefinePreviewState()) {
+  if ($('refine-pick')?.hidden || pickMode !== 'refine') return;
+  const ctx = ensureStageCtx();
+  if (!ctx) return;
+  if (!state) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    return;
+  }
+  const b = state.focusBounds || { x: 0, y: 0, w: W, h: H };
+  const pad = Math.max(46, Math.max(b.w, b.h) * 0.22);
+  const rx = Math.max(0, b.x - pad), ry = Math.max(0, b.y - pad);
+  const rw = Math.min(W - rx, b.w + pad * 2), rh = Math.min(H - ry, b.h + pad * 2);
+  const scale = Math.min(STAGE_W / Math.max(1, rw), STAGE_H / Math.max(1, rh));
+  const ox = (STAGE_W - rw * scale) / 2 - rx * scale;
+  const oy = (STAGE_H - rh * scale) / 2 - ry * scale;
+
+  paintSceneView(ctx, STAGE_W, STAGE_H, state, refineState.view, c => {
+    c.translate(ox, oy);
+    c.scale(scale, scale);
+  });
+
+  const showSplit = state.hasChanges && refineState.view === 'split';
+  $('refine-stage-wrap')?.classList.toggle('is-split', showSplit);
+  $('refine-stage-split').hidden = !showSplit;
+  $('refine-stage-labels').hidden = !showSplit;
+  $('refine-stage-split').style.setProperty('--split', String(refineState.splitX));
+}
+
+function syncRefineWorkbench() {
+  if ($('refine-pick')?.hidden || pickMode !== 'refine') return;
+  const spark = currentRefineSpark();
+  const isPending = spark?.status === 'pending';
+  const isReady = spark?.status === 'ready' && refineState.mode !== 'polish';
+  const mode = refineState.mode;
+  const how = $('refine-how')?.value.trim() || '';
+
+  $('refine-preview-box').hidden = false;
+  $('refine-summary-row').hidden = false;
+  $('refine-prompt-wrap').hidden = mode === 'polish';
+  $('refine-chips').hidden = mode === 'polish';
+  $('refine-polish-opts').hidden = mode !== 'polish';
+  $('refine-sculpt-opts').hidden = !(isReady && spark.result?.mode === 'sculpt');
+  document.querySelectorAll('#refine-sculpt-opts [data-sculpt-as]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.sculptAs === refineState.sculptAs));
+  });
+
+  const badgeEl = $('refine-preview-badge');
+  badgeEl.classList.toggle('ready', isReady);
+  badgeEl.classList.toggle('working', !!isPending);
+
+  // Wait overlay
+  $('refine-stage-wait').hidden = !isPending;
+  if (isPending) {
+    $('refine-wait-text').textContent = spark.reqMode === 'sculpt'
+      ? `\u2726 Sculpting \u201c${spark.label}\u201d in your style\u2026`
+      : `\u2726 Planning stroke edits for \u201c${spark.label}\u201d\u2026`;
+  }
+
+  // Badge & summary & step toggles
+  const stepsEl = $('refine-steps');
+  const altBtn = $('refine-alt-mode');
+  altBtn.hidden = true;
+
+  if (mode === 'polish') {
+    badgeEl.textContent = 'Instant local polish \u00b7 0ms';
+    $('refine-strength-row').hidden = false;
+    $('refine-strength').min = '15';
+    $('refine-strength').max = '100';
+    $('refine-strength').value = String(Math.round(refineState.polishStrength * 100));
+    $('refine-strength-val').textContent = `${Math.round(refineState.polishStrength * 100)}%`;
+    stepsEl.hidden = true;
+    $('refine-summary').textContent = 'Smooths hand jitter while keeping sharp corners crisp. Drag the split handle to compare.';
+    $('refine-apply').hidden = false;
+    $('refine-apply').textContent = $('refine-new-layer').checked ? '\u2713 Polish onto new layer' : '\u2713 Apply polish now';
+    $('refine-go').hidden = true;
+    $('refine-note').textContent = 'Runs 100% locally in your browser \u2014 undoable in one click.';
+  } else if (isReady) {
+    const isSculpt = spark.result?.mode === 'sculpt';
+    badgeEl.textContent = isSculpt ? '\u2726 Visual Sculpt preview' : '\u2726 Smart Strokes preview';
+    if (isSculpt) {
+      stepsEl.hidden = true;
+      $('refine-strength-row').hidden = true;
+      const tracedCount = spark.sculptTraced?.length || 0;
+      $('refine-summary').textContent = `${spark.result.note || 'Sculpted in your style'} \u00b7 ${tracedCount ? `${plural(tracedCount, 'traced stroke')}` : 'crisp pixel layer'}`;
+      altBtn.hidden = !spark.source?.some(s => !s.erase);
+      altBtn.textContent = 'Try Smart Strokes \u2192';
+    } else {
+      const { steps, edits, add } = activePlanForSpark(spark);
+      $('refine-strength-row').hidden = false;
+      $('refine-strength').min = '15';
+      $('refine-strength').max = '125';
+      $('refine-strength').value = String(Math.round(refineState.strength * 100));
+      $('refine-strength-val').textContent = `${Math.round(refineState.strength * 100)}%`;
+      const summaryWords = editSummary(spark.result, edits, add);
+      $('refine-summary').textContent = `${spark.result.note || 'Refinement ready'} (${summaryWords})`;
+      altBtn.hidden = S.offline;
+      altBtn.textContent = 'Try Visual Sculpt \u2192';
+
+      if (steps.length > 0) {
+        stepsEl.hidden = false;
+        stepsEl.replaceChildren(...steps.map((step, idx) => {
+          const row = el('button', 'refine-step-item');
+          row.type = 'button';
+          const on = !refineState.disabledSteps.has(idx);
+          row.setAttribute('role', 'checkbox');
+          row.setAttribute('aria-checked', String(on));
+          row.addEventListener('click', () => {
+            if (refineState.disabledSteps.has(idx)) refineState.disabledSteps.delete(idx);
+            else refineState.disabledSteps.add(idx);
+            syncRefineWorkbench();
+            renderOverlay();
+            renderTray();
+          });
+          const badgeParts = [];
+          const editCount = new Set((step.edits || []).filter(e => e.op !== 'delete').flatMap(e => e.strokes || [])).size;
+          const delCount = new Set((step.edits || []).filter(e => e.op === 'delete').flatMap(e => e.strokes || [])).size;
+          if (editCount) badgeParts.push(`~${editCount}`);
+          if (delCount) badgeParts.push(`-${delCount}`);
+          if (step.add?.length) badgeParts.push(`+${step.add.length}`);
+          row.append(
+            el('span', 'refine-step-check', '\u2713'),
+            el('span', 'step-name', step.label),
+            el('span', 'step-meta', badgeParts.join(' ')),
+          );
+          row.addEventListener('pointerenter', () => { refineState.hoverStep = idx; renderRefineStage(); renderOverlay(); });
+          row.addEventListener('pointerleave', () => { if (refineState.hoverStep === idx) { refineState.hoverStep = -1; renderRefineStage(); renderOverlay(); } });
+          return row;
+        }));
+      } else {
+        stepsEl.hidden = true;
+      }
+    }
+    $('refine-apply').hidden = false;
+    $('refine-apply').textContent = spark.combine || $('refine-new-layer').checked
+      ? '\u2713 Refine onto new layer'
+      : (isSculpt && refineState.sculptAs === 'guide' ? '\u2713 Add blue-pencil guide' : '\u2713 Refine now');
+    $('refine-go').hidden = false;
+    $('refine-go').textContent = '\u21bb Re-preview';
+    $('refine-note').textContent = 'Toggle steps, drag the Before/After curtain, or tweak your prompt & Re-preview before refining.';
+  } else {
+    $('refine-preview-badge').textContent = mode === 'sculpt' ? 'Visual Sculpt \u00b7 ready to preview' : 'Smart Strokes \u00b7 ready to preview';
+    stepsEl.hidden = true;
+    $('refine-strength-row').hidden = true;
+    $('refine-summary').textContent = mode === 'sculpt'
+      ? 'Redraws expressive shapes & anatomy in your exact line style, then traces back to strokes or a layer.'
+      : 'Plans surgical stroke edits, reshaping & new strokes. Click Preview refinement to inspect before applying.';
+    $('refine-apply').hidden = true;
+    $('refine-go').hidden = false;
+    const count = S.layers.filter(l => l.visible && refineSelected.has(l.id)).length;
+    $('refine-go').textContent = isPending ? 'Generating preview\u2026'
+      : count > 1 ? `\u2726 Preview combine (${count})`
+      : how ? '\u2726 Preview refinement' : '\u2726 Preview cleanup';
+    $('refine-go').disabled = isPending;
+    $('refine-note').textContent = count > 1
+      ? `Previews ${count} layers combined onto a new merged layer \u2014 originals stay untouched.`
+      : 'Nothing changes on your layer until you preview and click Refine now.';
+  }
+  if (!isPending && $('refine-go')) $('refine-go').disabled = false;
+
+  document.querySelectorAll('#refine-views [data-refine-view]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.refineView === refineState.view));
+  });
+  renderRefineStage();
+}
+
+function applyLocalPolishNow() {
+  const selected = S.layers.filter(l => l.visible && refineSelected.has(l.id) && l.strokes.some(s => !s.erase));
+  if (!selected.length) { flashTray('Select a layer with strokes to polish first.', true); return false; }
+  const makeNew = selected.length > 1 || $('refine-new-layer')?.checked;
+  if (makeNew) {
+    if (S.layers.length >= MAX_LAYERS) { flashTray('Canvas already has 12 layers.', true); return false; }
+    const merged = selected.flatMap(l => l.strokes.filter(s => !s.erase));
+    const { strokes } = computeLocalPolish(merged);
+    const next = strokes.map(s => ({ ...s, seq: nextSeq() }));
+    if (allStrokes().length + next.length > MAX_STROKES || S.pointCount + countPoints(next) > MAX_POINTS) {
+      flashTray('Polishing onto a new layer would exceed canvas limits.', true);
+      return false;
+    }
+    pushUndo();
+    const topIdx = Math.max(...selected.map(l => S.layers.indexOf(l))) + 1;
+    const name = (selected.length > 1 ? `Polished (${selected.map(l => l.name).join(' + ')})` : `${selected[0].name} polished`).slice(0, 40);
+    const created = newLayer(name, { strokes: next });
+    S.layers.splice(topIdx, 0, created);
+    S.activeId = created.id;
+    recount();
+    rebuildAll();
+    renderLayersPanel();
+    closeRefinePick({ discard: true });
+    undoable(`\u2726 Polished onto new layer \u201c${created.name}\u201d.`);
+    return true;
+  }
+  const layer = selected[0];
+  const { strokes: next } = computeLocalPolish(layer.strokes);
+  const others = allStrokes().filter(s => !layer.strokes.includes(s));
+  if (others.length + next.length > MAX_STROKES || countPoints(others) + countPoints(next) > MAX_POINTS) {
+    flashTray('That would exceed canvas point limits.', true);
+    return false;
+  }
+  pushUndo();
+  layer.strokes = next;
+  recount();
+  rebuildAll();
+  renderLayersPanel();
+  closeRefinePick({ discard: true });
+  undoable(`\u2726 Polished ${refinedLabel(layer)} (${Math.round(refineState.polishStrength * 100)}% strength).`);
+  return true;
+}
+
 function acceptRefine(spark) {
-  if (spark.combine) {
+  const isSculpt = spark.result?.mode === 'sculpt';
+  const forceNewLayer = !spark.combine && !$('refine-pick')?.hidden && pickMode === 'refine' && $('refine-new-layer')?.checked;
+
+  // Visual Sculpt commit: Vector strokes | Blue-pencil guide | Crisp ink layer
+  if (isSculpt) {
+    const traced = (spark.sculptTraced || []).map(s => ({ ...s, seq: nextSeq() }));
+    const target = S.layers.find(l => l.id === spark.layerId);
+    if (refineState.sculptAs === 'guide') {
+      if (!traced.length) { flashTray('No lines could be traced for a guide; switch to Crisp ink layer.', true); return false; }
+      const guideStrokes = traced.map(s => ({ ...s, color: BLUE_PENCIL }));
+      if (S.layers.length >= MAX_LAYERS || allStrokes().length + guideStrokes.length > MAX_STROKES || S.pointCount + countPoints(guideStrokes) > MAX_POINTS) {
+        flashTray('No room for another layer. Delete or merge one first.', true);
+        return false;
+      }
+      pushUndo();
+      const guide = newLayer(`\u2726 ${spark.label} guide`.slice(0, 40), { strokes: guideStrokes, opacity: 0.58 });
+      const idx = target ? Math.max(0, S.layers.indexOf(target)) : Math.max(0, S.layers.indexOf(activeLayer()));
+      S.layers.splice(idx, 0, guide);
+      recount();
+      rebuildAll();
+      renderLayersPanel();
+      logEvent('ai', 'Sculpt guide', `"${spark.label}" added as blue-pencil guide`);
+      undoable(`\u2726 Added sculpted blue-pencil guide under ${target ? refinedLabel(target) : 'your layer'}. Ink over it in your own hand!`);
+      return true;
+    }
+
+    const asRaster = refineState.sculptAs === 'raster' || !traced.length;
+    const rasterSpec = spark.sculptRasterId ? { id: spark.sculptRasterId, x: 0, y: 0, w: 1, h: 1 } : null;
+    if (spark.combine || forceNewLayer) {
+      if (S.layers.length >= MAX_LAYERS) { flashTray('Canvas already has 12 layers.', true); return false; }
+      if (!asRaster && (allStrokes().length + traced.length > MAX_STROKES || S.pointCount + countPoints(traced) > MAX_POINTS)) {
+        flashTray('Adding sculpted strokes would exceed canvas limits.', true);
+        return false;
+      }
+      pushUndo();
+      const sources = spark.combine ? S.layers.filter(l => spark.combine.sourceIds.includes(l.id)) : (target ? [target] : []);
+      const topIdx = sources.length ? Math.max(...sources.map(l => S.layers.indexOf(l))) + 1 : S.layers.length;
+      const layerName = (spark.combine?.name || `${target?.name || 'Layer'} sculpted`).slice(0, 40);
+      const created = newLayer(layerName, asRaster ? { strokes: [], raster: rasterSpec } : { strokes: traced });
+      S.layers.splice(topIdx, 0, created);
+      S.activeId = created.id;
+      recount();
+      rebuildAll();
+      renderLayersPanel();
+      logEvent('ai', 'Visual Sculpt', `"${spark.label}" onto "${created.name}" (${spark.result.note})`);
+      message('drawing-status', `\u2726 Sculpted onto new layer \u201c${created.name}\u201d. Originals kept untouched.`, false, [
+        ...(sources.length ? [{
+          label: 'Hide original',
+          run: () => { pushUndo(); sources.forEach(l => { l.visible = false; }); rebuildAll(); },
+        }] : []),
+        { label: '\u21b6 Undo', run: () => { fn.undo?.(); message('drawing-status', 'Undone.'); } },
+      ]);
+      return true;
+    }
+
+    if (!target) { flashTray('That layer is gone. Try the refinement again.', true); return false; }
+    const since = target.strokes.filter(s => !spark.source.includes(s));
+    const nextStrokes = asRaster ? since : [...traced, ...since];
+    const others = allStrokes().filter(s => !target.strokes.includes(s));
+    if (others.length + nextStrokes.length > MAX_STROKES || countPoints(others) + countPoints(nextStrokes) > MAX_POINTS) {
+      flashTray('That would exceed canvas limits.', true);
+      return false;
+    }
+    pushUndo();
+    target.strokes = nextStrokes;
+    target.raster = asRaster ? rasterSpec : null;
+    recount();
+    rebuildAll();
+    renderLayersPanel();
+    logEvent('ai', 'Visual Sculpt', `"${spark.label}" on "${target.name}" (${spark.result.note})`);
+    undoable(`\u2726 Sculpted ${refinedLabel(target)}: ${spark.result.note || 'updated'}.`);
+    return true;
+  }
+
+  // Smart Strokes commit (respecting per-step toggles & strength slider!)
+  const { edits: activeEdits, add: activeAdds } = activePlanForSpark(spark);
+  const what = editSummary(spark.result, activeEdits, activeAdds);
+  if (spark.combine || forceNewLayer) {
     if (S.layers.length >= MAX_LAYERS) {
-      flashTray('Canvas already has 12 layers. Delete or merge one before creating a combined layer.', true);
+      flashTray('Canvas already has 12 layers. Delete or merge one before creating a new layer.', true);
       return false;
     }
     const { next: plan } = refinedStrokes(spark, null);
     const next = plan.map(stroke => ({ ...stroke, seq: stroke.seq ?? nextSeq() }));
     if (allStrokes().length + next.length > MAX_STROKES || S.pointCount + countPoints(next) > MAX_POINTS) {
-      flashTray('Combining those layers would exceed canvas point/stroke limits.', true);
+      flashTray('Creating that refined layer would exceed canvas point/stroke limits.', true);
       return false;
     }
     pushUndo();
-    const sources = S.layers.filter(l => spark.combine.sourceIds.includes(l.id));
+    const target = S.layers.find(l => l.id === spark.layerId);
+    const sources = spark.combine ? S.layers.filter(l => spark.combine.sourceIds.includes(l.id)) : (target ? [target] : []);
     const topIdx = sources.length ? Math.max(...sources.map(l => S.layers.indexOf(l))) + 1 : S.layers.length;
-    const mergedLayer = newLayer(spark.combine.name, { strokes: next });
+    const layerName = (spark.combine?.name || `${target?.name || 'Layer'} refined`).slice(0, 40);
+    const mergedLayer = newLayer(layerName, { strokes: next });
     S.layers.splice(topIdx, 0, mergedLayer);
     S.activeId = mergedLayer.id;
     recount();
     rebuildAll();
     renderLayersPanel();
-    const r = spark.result, what = editSummary(r);
-    logEvent('ai', 'Combine & Refine', `"${spark.label}" into "${mergedLayer.name}": ${what} (${r.note})`);
-    message('drawing-status', `\u2726 Created merged layer \u201c${mergedLayer.name}\u201d (${what}). Original layers kept untouched.`, false, [
-      {
-        label: 'Hide originals',
-        tip: 'Hide original layers|Keep originals safely in Layers, just hidden while you work on the combined layer.',
+    const r = spark.result;
+    logEvent('ai', spark.combine ? 'Combine & Refine' : 'Refine (new layer)', `"${spark.label}" into "${mergedLayer.name}": ${what} (${r.note})`);
+    message('drawing-status', `\u2726 Created refined layer \u201c${mergedLayer.name}\u201d (${what}). Original kept untouched.`, false, [
+      ...(sources.length ? [{
+        label: sources.length > 1 ? 'Hide originals' : 'Hide original',
+        tip: 'Hide original layers|Keep originals safely in Layers, just hidden while you work on the refined layer.',
         run: () => {
           pushUndo();
           sources.forEach(l => { l.visible = false; });
           rebuildAll();
-          message('drawing-status', `Original layers hidden; working on \u201c${mergedLayer.name}\u201d.`);
+          message('drawing-status', `Original hidden; working on \u201c${mergedLayer.name}\u201d.`);
         },
-      },
+      }] : []),
       { label: '\u21b6 Undo', tip: 'Undo \u00b7 Cmd/Ctrl+Z', run: () => { fn.undo?.(); message('drawing-status', 'Undone.'); } },
     ]);
     return true;
@@ -665,7 +1584,7 @@ function acceptRefine(spark) {
   const layer = S.layers.find(l => l.id === spark.layerId);
   if (!layer) { flashTray('That layer is gone. Try the refinement again.', true); return false; }
   const { next: plan, since } = refinedStrokes(spark, layer);
-  const next = [...plan.map(stroke => (spark.result.add?.includes(stroke) ? { ...stroke, seq: nextSeq() } : stroke)), ...since];
+  const next = [...plan.map(stroke => (activeAdds.includes(stroke) ? { ...stroke, seq: nextSeq() } : stroke)), ...since];
   const others = allStrokes().filter(stroke => !layer.strokes.includes(stroke));
   if (others.length + next.length > MAX_STROKES || countPoints(others) + countPoints(next) > MAX_POINTS) {
     flashTray('That would exceed the canvas limits. Undo a few strokes first.', true);
@@ -676,7 +1595,7 @@ function acceptRefine(spark) {
   recount();
   rebuildAll();
   renderLayersPanel();
-  const r = spark.result, what = editSummary(r);
+  const r = spark.result;
   logEvent('ai', 'Refine', `"${spark.label}" on "${layer.name}": ${what} (${r.note})`);
   message('drawing-status', `\u2726 Refined ${refinedLabel(layer)}: ${what}.${layer.asset ? ' The asset itself is unchanged.' : ''}`, false, [
     { label: '\u21b6 Undo', tip: 'Undo \u00b7 Cmd/Ctrl+Z|Your layer exactly as it was.', run: () => { fn.undo?.(); message('drawing-status', 'Undone. Your layer is back as it was.'); } },
@@ -691,6 +1610,11 @@ export function acceptSpark() {
   const count = plural(spark.result.strokes?.length || 0, 'stroke');
   if (spark.kind === 'refine') {
     if (!acceptRefine(spark)) return;
+    if (!$('refine-pick').hidden && pickMode === 'refine') {
+      S.sparks.splice(S.sparks.indexOf(spark), 1);
+      closeRefinePick();
+      return;
+    }
   } else if (spark.kind === 'sketch') {
     if (!addSketchLayer(spark)) return;
     logEvent('ai', 'AI sketch', `"${spark.prompt}": ${plural(spark.result.strokes.length, 'blue-pencil stroke')} as their own layer`);
@@ -705,7 +1629,8 @@ export function acceptSpark() {
       { label: '\u2913 Color picture', tip: 'Color picture|The full-color moment as a PNG.', run: () => fn.downloadPicture?.(picture, `${$('title').value.trim() || 'Underdraw'} ${spark.prompt}`) },
     ]);
   }
-  S.sparks.splice(S.sparks.indexOf(spark), 1);
+  const idx = S.sparks.indexOf(spark);
+  if (idx !== -1) S.sparks.splice(idx, 1);
   renderOverlay();
   renderTray();
 }
@@ -716,6 +1641,9 @@ export function dismissSpark() {
   const what = { sketch: 'AI sketch', refine: 'AI refine', moment: 'AI moment' }[spark.kind];
   logEvent('artist', 'Skipped AI', `${what}${spark.prompt ? ` "${spark.prompt}"` : ''}`);
   S.sparks.splice(S.sparks.indexOf(spark), 1);
+  if (spark.kind === 'refine' && !$('refine-pick').hidden && pickMode === 'refine') {
+    syncRefineWorkbench();
+  }
   renderOverlay();
   renderTray();
 }
@@ -725,7 +1653,14 @@ function retrySpark() {
   if (!spark) return;
   S.sparks.splice(S.sparks.indexOf(spark), 1);
   if (S.layers.some(layer => layer.id === spark.layerId)) S.activeId = spark.layerId;
-  startSpark(spark.kind, spark.prompt, spark.label);
+  const sourceLayers = spark.combine?.sourceIds?.length
+    ? S.layers.filter(l => spark.combine.sourceIds.includes(l.id))
+    : null;
+  startSpark(spark.kind, spark.prompt, spark.label, {
+    ...(sourceLayers ? { sourceLayers, newLayer: true } : {}),
+    reqMode: spark.reqMode || 'strokes',
+    rawHow: spark.rawHow || '',
+  });
 }
 
 // ---------------------------------------------------------------- Overlay rendering & animation
@@ -794,35 +1729,29 @@ export function renderOverlay() {
   }
   octx.globalAlpha = 1;
   const ready = S.peeking ? null : activeSpark();
-  if (ready?.kind === 'refine') {
-    const target = S.layers.find(layer => layer.id === ready.layerId);
-    const { next, changed, since } = (ready.combine || target) ? refinedStrokes(ready, target) : { next: [], changed: [], since: [] };
-    const fresh = revealed(changed, revealProgress(ready));
-    octx.fillStyle = '#ffffff';
-    octx.fillRect(0, 0, W, H);
-    if (ready.combine) {
-      const hiddenSet = new Set(ready.combine.sourceIds);
-      const previewStack = [
-        ...S.layers.filter(l => !hiddenSet.has(l.id)),
-        { name: ready.combine.name, visible: true, opacity: 1, strokes: [...next.filter(s => !changed.includes(s)), ...fresh] },
-      ];
-      paintStack(octx, previewStack);
-    } else {
-      paintStack(octx, S.layers.map(layer => (layer === target ? { ...layer, strokes: [...next.filter(stroke => !changed.includes(stroke)), ...fresh, ...since] } : layer)));
-    }
-    octx.save();
-    octx.globalAlpha = 0.45;
-    octx.shadowColor = '#a78bfa';
-    octx.shadowBlur = 12;
-    fresh.forEach(stroke => drawStroke(octx, stroke));
-    octx.restore();
+  const refinePreview = computeRefinePreviewState();
+  const panelOpen = !$('refine-pick')?.hidden && pickMode === 'refine';
+  let showCanvasCurtain = false;
+
+  if (refinePreview && refinePreview.hasChanges && (ready?.kind === 'refine' || (panelOpen && refineState.mode === 'polish'))) {
+    const canvasView = panelOpen ? refineState.view : 'after';
+    paintSceneView(octx, W, H, refinePreview, canvasView, () => {});
+    showCanvasCurtain = panelOpen && canvasView === 'split';
   } else if (ready?.kind === 'moment') {
     octx.globalAlpha = revealProgress(ready);
     octx.drawImage(ready.img, 0, 0, W, H);
-  } else if (ready) {
+  } else if (ready && ready.kind !== 'refine') {
     octx.globalAlpha = ready.kind === 'sketch' ? 0.6 : 0.9;
     revealed(ready.result.strokes, revealProgress(ready)).forEach(stroke => drawStroke(octx, stroke));
   }
+
+  const curtain = $('refine-curtain');
+  if (curtain) {
+    curtain.hidden = !showCanvasCurtain;
+    if (showCanvasCurtain) $('refine-curtain-line')?.style.setProperty('--split', String(refineState.splitX));
+  }
+  if (panelOpen && refinePreview) renderRefineStage(refinePreview);
+
   if (S.tool === 'move' && !S.shapeDraft) {
     const layer = activeLayer();
     const b = layer.visible ? layerBounds(layer) : null;
@@ -931,6 +1860,16 @@ async function pictureStrokes(blob, flags, { box = null, budget = MAX_POINTS * 0
   const bitmap = await createImageBitmap(blob);
   const k = Math.min(1, TRACE_SIDE / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(16, Math.round(bitmap.width * k)), h = Math.max(16, Math.round(bitmap.height * k));
+  const rawSheet = document.createElement('canvas');
+  rawSheet.width = w;
+  rawSheet.height = h;
+  const rg = rawSheet.getContext('2d', { willReadFrequently: true });
+  rg.drawImage(bitmap, 0, 0, w, h);
+  const rawPx = rg.getImageData(0, 0, w, h).data;
+  let transparentCount = 0;
+  for (let i = 0; i < w * h; i++) if (rawPx[i * 4 + 3] < 32) transparentCount++;
+  const isCutout = transparentCount > w * h * 0.08;
+
   const sheet = document.createElement('canvas');
   sheet.width = w;
   sheet.height = h;
@@ -943,7 +1882,16 @@ async function pictureStrokes(blob, flags, { box = null, budget = MAX_POINTS * 0
   for (let i = 0; i < w * h; i++) lum[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
   let mask = new Uint8Array(w * h);
   let dark = 0;
-  for (let i = 0; i < w * h; i++) if (lum[i] < 110) { mask[i] = 1; dark++; }
+  if (isCutout) {
+    for (let i = 0; i < w * h; i++) {
+      const a = rawPx[i * 4 + 3];
+      const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2];
+      const sat = Math.max(r, gg, b) - Math.min(r, gg, b);
+      if (a > 48 && (lum[i] < 224 || sat > 28)) { mask[i] = 1; dark++; }
+    }
+  } else {
+    for (let i = 0; i < w * h; i++) if (lum[i] < 110) { mask[i] = 1; dark++; }
+  }
   if (dark < w * h * 0.003 || dark > w * h * 0.45) {
     mask = new Uint8Array(w * h);
     for (let y = 1; y < h - 1; y++) {
@@ -1147,6 +2095,7 @@ export function renderTray() {
     tray.append(
       note,
       trayButton(`${keep[0]} <kbd>\u23ce</kbd>`, keep[1], acceptSpark),
+      ...(ready.kind === 'refine' && $('refine-pick')?.hidden ? [trayButton('\u2726 Studio', 'Refine studio|Open the Before/After preview studio, toggle steps, or adjust strength.', () => openRefinePick('refine'))] : []),
       ...(ready.kind === 'moment' ? [trayButton('\u2913 PNG', 'Color picture|Download the full-color moment.', () => fn.downloadPicture?.(ready.result.image, `${$('title').value.trim() || 'Underdraw'} ${ready.prompt}`))] : []),
       ...(ready.kind !== 'sketch' ? [compareButton()] : []),
       trayButton('\u21bb', 'Another try|Same request, a new attempt.', retrySpark),
@@ -1248,32 +2197,142 @@ export function initAiFlows() {
       !$('refine-pick').hidden && pickMode === mode ? closeRefinePick() : openRefinePick(mode);
     });
   }
-  $('refine-cancel').addEventListener('click', closeRefinePick);
-  $('refine-close').addEventListener('click', closeRefinePick);
+  $('refine-cancel').addEventListener('click', () => closeRefinePick({ discard: true }));
+  $('refine-close').addEventListener('click', () => closeRefinePick());
   $('moment-close').addEventListener('click', closeMoment);
+
+  // Refine studio mode tabs (Smart Strokes | Visual Sculpt | Instant Polish)
+  document.querySelectorAll('#refine-modes [data-refine-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      setRefineMode(btn.dataset.refineMode);
+    });
+  });
+
+  // View mode buttons (Split | After | Diff | Before)
+  document.querySelectorAll('#refine-views [data-refine-view]').forEach(btn => {
+    btn.addEventListener('click', () => setRefineView(btn.dataset.refineView));
+  });
+
+  // Interactive Before/After split dragging inside zoomed Refine Stage
+  const stageWrap = $('refine-stage-wrap');
+  if (stageWrap) {
+    let draggingStage = false;
+    const moveStageSplit = event => {
+      const rect = stageWrap.getBoundingClientRect();
+      if (!rect.width) return;
+      setSplitPosition((event.clientX - rect.left) / rect.width);
+    };
+    stageWrap.addEventListener('pointerdown', event => {
+      if (refineState.view !== 'split' || $('refine-stage-split')?.hidden) return;
+      event.preventDefault();
+      draggingStage = true;
+      stageWrap.setPointerCapture?.(event.pointerId);
+      moveStageSplit(event);
+    });
+    stageWrap.addEventListener('pointermove', event => { if (draggingStage) moveStageSplit(event); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      stageWrap.addEventListener(t, () => { draggingStage = false; });
+    }
+  }
+
+  // Interactive Before/After split curtain on main canvas
+  const curtainKnob = $('refine-curtain-knob');
+  if (curtainKnob) {
+    let draggingCurtain = false;
+    const moveCurtain = event => {
+      const rect = $('canvas-frame').getBoundingClientRect();
+      if (!rect.width) return;
+      setSplitPosition((event.clientX - rect.left) / rect.width);
+    };
+    curtainKnob.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      draggingCurtain = true;
+      curtainKnob.setPointerCapture?.(event.pointerId);
+      moveCurtain(event);
+    });
+    curtainKnob.addEventListener('pointermove', event => { if (draggingCurtain) moveCurtain(event); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      curtainKnob.addEventListener(t, () => { draggingCurtain = false; });
+    }
+  }
+
+  // Strength slider & Instant Polish options & Sculpt apply options
+  $('refine-strength').addEventListener('input', () => {
+    const val = Number($('refine-strength').value) / 100;
+    if (refineState.mode === 'polish') refineState.polishStrength = val;
+    else refineState.strength = val;
+    $('refine-strength-val').textContent = `${Math.round(val * 100)}%`;
+    renderRefineStage();
+    renderOverlay();
+  });
+  $('refine-polish-close').addEventListener('change', () => {
+    refineState.polishClose = $('refine-polish-close').checked;
+    renderRefineStage();
+    renderOverlay();
+  });
+  $('refine-polish-taper').addEventListener('change', () => {
+    refineState.polishTaper = $('refine-polish-taper').checked;
+    renderRefineStage();
+    renderOverlay();
+  });
+  document.querySelectorAll('#refine-sculpt-opts [data-sculpt-as]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      refineState.sculptAs = btn.dataset.sculptAs;
+      syncRefineWorkbench();
+      renderOverlay();
+    });
+  });
+
+  // Quick switch between Smart Strokes <-> Visual Sculpt on the same prompt
+  $('refine-alt-mode').addEventListener('click', () => {
+    const nextMode = refineState.mode === 'sculpt' ? 'strokes' : 'sculpt';
+    setRefineMode(nextMode);
+    if (!S.offline) $('refine-pick').requestSubmit();
+  });
+
+  // Commit button ("✓ Refine now" / "✓ Apply polish now")
+  $('refine-apply').addEventListener('click', () => {
+    $('refine-apply').blur();
+    if (refineState.mode === 'polish') {
+      applyLocalPolishNow();
+      return;
+    }
+    if (currentRefineSpark()?.status === 'ready') acceptSpark();
+  });
+
+  $('refine-how').addEventListener('input', () => {
+    if (pickMode === 'refine') syncRefineWorkbench();
+  });
+
   $('refine-new-layer').addEventListener('change', () => {
-    const choices = [...S.layers].reverse().filter(l => l.visible && l.strokes.some(s => !s.erase));
+    const choices = refineChoices();
     syncRefineCombineUI(choices);
+    renderOverlay();
   });
   $('refine-all-layers').addEventListener('click', () => {
-    const choices = [...S.layers].reverse().filter(l => l.visible && l.strokes.some(s => !s.erase));
+    const choices = refineChoices();
     if (!choices.length) return;
     const allOn = choices.every(l => refineSelected.has(l.id));
     refineSelected.clear();
-    if (allOn) refineSelected.add((refineTarget() || choices[0]).id);
+    if (allOn) refineSelected.add((refineTarget(refineState.mode === 'sculpt') || choices[0]).id);
     else choices.forEach(l => refineSelected.add(l.id));
     for (const opt of $('refine-options').children) {
       opt.setAttribute('aria-checked', String(refineSelected.has(Number(opt.dataset.layerId))));
     }
     syncRefineCombineUI(choices);
+    renderOverlay();
   });
-  $('refine-pick').addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRefinePick(); } });
+  $('refine-pick').addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRefinePick(); }
+  });
   $('refine-pick').addEventListener('submit', event => {
     event.preventDefault();
-    const how = $('refine-how').value.trim().replace(/\s+/g, ' ').slice(0, 120);
+    const how = $('refine-how').value.trim().replace(/\s+/g, ' ').slice(0, 240);
     if (pickMode === 'reference' && how.length < 2) { $('refine-how').focus(); return; }
-    closeRefinePick();
     if (pickMode === 'reference') {
+      closeRefinePick();
       const pickedAt = S.layers.findIndex(item => item.id === refinePicked);
       const layer = [S.layers[pickedAt]].find(item => item && item.visible && inked(item));
       if (!layer) { flashTray('That layer is gone or empty. Try again.', true); return; }
@@ -1282,24 +2341,39 @@ export function initAiFlows() {
       openRefCard(how, layer);
       return;
     }
-    const selectedLayers = S.layers.filter(item => item.visible && refineSelected.has(item.id) && item.strokes.some(s => !s.erase));
-    if (!selectedLayers.length) { flashTray('Those layers are gone or empty. Try again.', true); return; }
+
+    if (refineState.mode === 'polish') {
+      applyLocalPolishNow();
+      return;
+    }
+
+    document.activeElement?.blur?.();
+    const allowRaster = refineState.mode === 'sculpt';
+    const selectedLayers = S.layers.filter(item => item.visible && refineSelected.has(item.id)
+      && (allowRaster ? inked(item) : item.strokes.some(s => !s.erase)));
+    if (!selectedLayers.length) {
+      flashTray(allowRaster ? 'Select a visible layer with ink first.' : 'This layer has no vector strokes \u2014 try Visual Sculpt.', true);
+      return;
+    }
+
+    const reqMode = refineState.mode === 'sculpt' ? 'sculpt' : 'strokes';
     const makeNewLayer = selectedLayers.length > 1 || $('refine-new-layer').checked;
     if (makeNewLayer) {
       const names = selectedLayers.map(l => l.name).join(' + ');
       const combinePrompt = selectedLayers.length > 1
-        ? `Combine and harmonize these layers (${names}) into one cohesive drawing: ${how.length >= 3 ? how : 'align shapes, smooth rough lines, close gaps, keep every intentional detail'}`
-        : (how.length >= 3 ? `${how}. Keep everything else exactly as drawn: details, pose, proportions, style, colors.` : QUICK_REFINE);
-      flashTray(`\u2726 Combining ${selectedLayers.length > 1 ? `${selectedLayers.length} layers` : `\u201c${selectedLayers[0].name}\u201d`} onto a new layer\u2026 keep drawing.`);
-      startSpark('refine', combinePrompt, how.length >= 3 ? how : (selectedLayers.length > 1 ? `combine ${selectedLayers.length} layers` : 'clean up the lines'), { sourceLayers: selectedLayers, newLayer: true });
+        ? `Combine and harmonize these layers (${names}) into one cohesive drawing: ${how.length >= 2 ? how : 'align shapes, smooth rough lines, close tiny gaps, and keep intentional details'}`
+        : (how.length >= 2 ? how : QUICK_REFINE);
+      const label = how.length >= 2 ? how : (selectedLayers.length > 1 ? `combine ${selectedLayers.length} layers` : 'clean up the lines');
+      startSpark('refine', combinePrompt, label, { sourceLayers: selectedLayers, newLayer: true, reqMode, rawHow: how });
       return;
     }
+
     const layer = selectedLayers[0];
     S.activeId = layer.id;
     renderLayersPanel();
-    flashTray(`\u2726 Refining ${refinedLabel(layer)}${how ? `: \u201c${how}\u201d` : ''}\u2026 keep drawing.`);
-    startSpark('refine', how.length >= 3 ? `${how}. Keep everything else exactly as drawn: details, pose, proportions, style, colors.` : QUICK_REFINE,
-      how.length >= 3 ? how : 'clean up the lines');
+    const prompt = how.length >= 2 ? how : QUICK_REFINE;
+    const label = how.length >= 2 ? how : 'clean up the lines';
+    startSpark('refine', prompt, label, { reqMode, rawHow: how });
   });
 
   // Swipe-down to dismiss mobile bottom sheets
@@ -1307,7 +2381,7 @@ export function initAiFlows() {
     let sheetSwipe = null;
     $(id).addEventListener('pointerdown', event => {
       if (event.pointerType === 'mouse' || window.innerWidth >= 1024) return;
-      if (event.target.closest('input, button, select, textarea')) return;
+      if (event.target.closest('input, button, select, textarea, .refine-stage-wrap')) return;
       sheetSwipe = { y: event.clientY, dy: 0 };
     });
     $(id).addEventListener('pointermove', event => {
