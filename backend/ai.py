@@ -134,15 +134,26 @@ class _Edit(BaseModel):
     color: str = ""
     fill: str = ""
     width: float = 0.0
+    start: float = 0.0
+    end: float = 1.0
+
+
+class _Feature(BaseModel):
+    name: str
+    strokes: list[int] = Field(default_factory=list)
 
 
 class _RefineStep(BaseModel):
     label: str
+    replaces: list[int] = Field(default_factory=list)
     edits: list[_Edit] = Field(default_factory=list)
     add: list[_VarStroke] = Field(default_factory=list)
 
 
 class _RefinePlan(BaseModel):
+    # Field order is generation order: read the request and inventory the drawing before planning any edits.
+    intent: str = ""
+    features: list[_Feature] = Field(default_factory=list)
     note: str
     steps: list[_RefineStep] = Field(default_factory=list)
     edits: list[_Edit] = Field(default_factory=list)
@@ -151,9 +162,11 @@ class _RefinePlan(BaseModel):
 
 # Refine is a plan of edits the studio's code applies exactly (js/ai-flows.js applyEdits) plus optional style-matched
 # feature strokes, grouped into toggleable steps the artist can preview and customize before applying.
-REFINE_OPS = ("smooth", "taper", "line", "curve", "circle", "ellipse", "close", "delete", "transform", "restyle")
+REFINE_OPS = ("smooth", "taper", "line", "curve", "circle", "ellipse", "close", "delete", "transform", "restyle", "trim")
 MAX_REFINE_EDITS = 60
 MAX_REFINE_ADDS = 48
+# A kept stroke with this share of its length lying under a step's new strokes is a ghost of the part they replace.
+GHOST_SHARE = 0.6
 
 
 def simplify(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
@@ -474,10 +487,73 @@ def clean_refine_edits(raw_edits: list[_Edit], allowed: set[int]) -> list[dict]:
                 changed = True
             if not changed:
                 continue
+        elif op == "trim":
+            start, end = sorted((num(edit.start, 0.0, 1.0, 0.0), num(edit.end, 0.0, 1.0, 1.0)))
+            if end - start < 0.03:
+                continue
+            if end - start > 0.97:
+                item["op"] = "delete"
+            else:
+                item.update(start=round(start, 3), end=round(end, 3))
         elif op == "close" and HEX.match(edit.fill or ""):
             item["fill"] = edit.fill.lower()
         edits.append(item)
     return edits
+
+
+def _polyline_px(points) -> list[tuple[float, float]]:
+    return [(p["x"] * CANVAS_WIDTH, p["y"] * CANVAS_HEIGHT) if isinstance(p, dict)
+            else (p.x * CANVAS_WIDTH, p.y * CANVAS_HEIGHT) for p in points]
+
+
+def _resample_px(pts: list[tuple[float, float]], step: float) -> list[tuple[float, float]]:
+    """Evenly spaced samples along a polyline, so a share of samples is a share of its length."""
+    if len(pts) < 2:
+        return list(pts)
+    out, carry = [pts[0]], 0.0
+    for a, b in zip(pts, pts[1:]):
+        d = math.dist(a, b)
+        t = step - carry
+        while t <= d:
+            out.append((a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d))
+            t += step
+        carry = d - (t - step)
+    if out[-1] != pts[-1]:
+        out.append(pts[-1])
+    return out
+
+
+def _dist_to_segment(p: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    span = vx * vx + vy * vy
+    t = 0.0 if span == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / span))
+    return math.hypot(p[0] - a[0] - t * vx, p[1] - a[1] - t * vy)
+
+
+def ghost_strokes(strokes: list[Stroke], candidates: list[int], added: list[dict], radius: float) -> list[int]:
+    """Old strokes that the newly added strokes redraw on top of: most of their length lies within ``radius`` px of
+    the new ink. Keeping them is what leaves 'double ears' — a second, older copy of the replaced part."""
+    segments = []
+    for stroke in added:
+        pts = _polyline_px(stroke["points"])
+        segments += list(zip(pts, pts[1:])) if len(pts) > 1 else [(pts[0], pts[0])]
+    if not segments:
+        return []
+    ghosts = []
+    for i in candidates:
+        samples = _resample_px(_polyline_px(strokes[i].points), 4.0)
+        if len(samples) < 3:
+            continue
+        xs, ys = [x for x, _ in samples], [y for _, y in samples]
+        x0, x1, y0, y1 = min(xs) - radius, max(xs) + radius, min(ys) - radius, max(ys) + radius
+        local = [(a, b) for a, b in segments
+                 if max(a[0], b[0]) >= x0 and min(a[0], b[0]) <= x1 and max(a[1], b[1]) >= y0 and min(a[1], b[1]) <= y1]
+        if not local:
+            continue
+        near = sum(1 for p in samples if any(_dist_to_segment(p, a, b) <= radius for a, b in local))
+        if near / len(samples) >= GHOST_SHARE:
+            ghosts.append(i)
+    return ghosts
 
 
 def to_canvas_strokes(raw: list[_Stroke], box: tuple[int, int, int, int],
@@ -804,11 +880,14 @@ class Sparks:
             gap = math.dist(pts[0], pts[-1])
             closed = len(pts) > 3 and gap < max(6.0, 0.12 * length)
             cx, cy = round((min(xs) + max(xs)) / 2), round((min(ys) + max(ys)) / 2)
+            even = _resample_px(pts, max(1.0, length / 64))
+            marks = " ".join(f"{pct}%({round(x)},{round(y)})" for pct in (0, 25, 50, 75, 100)
+                             for x, y in [even[min(len(even) - 1, round(pct / 100 * (len(even) - 1)))]])
             rows.append(
                 f"S{i}: color {strokes[i].color.lower()} width {round(strokes[i].width, 1)}"
                 f"{f' fill {strokes[i].fill.lower()}' if strokes[i].fill else ''}, {len(pts)} pts, "
                 f"{'closed' if closed else 'open'}, box {round(min(xs))},{round(min(ys))}..{round(max(xs))},{round(max(ys))} "
-                f"center ({cx},{cy}), len {round(length)}px"
+                f"center ({cx},{cy}), len {round(length)}px, along its length {marks}"
             )
         subject_box = (
             f"Subject bounds: x={round(min(all_xs))}..{round(max(all_xs))}, y={round(min(all_ys))}..{round(max(all_ys))}, "
@@ -824,10 +903,23 @@ class Sparks:
             f"{subject_box}\nStrokes of the target layer:\n" + "\n".join(rows)
             + "\n\nExact stroke polylines (1000x650 canvas pixels):\n" + encode_strokes(strokes) + "\n\n"
             f"Artist's refinement request{f' for {request.title!r}' if request.title else ''}: {request.prompt}\n\n"
-            "You are a master 2D clean-up animator and character designer. Return a structured refinement plan grouped "
-            "into 1-6 logical `steps` (each step has a short human `label` like 'Pointed cat ears', 'Cheek whiskers', "
-            "'Cat nose & mouth', 'Rounder head', 'Smooth outlines', plus its `edits` and `add` strokes) so the artist "
-            "can preview and toggle each change before applying.\n"
+            "You are a master 2D clean-up animator and character designer. Work in this order:\n"
+            "A. `intent`: the artist may be a young kid using vague words ('make it cooler', 'more cat', 'fix it', "
+            "'make it cute'). Read the request generously in light of what is drawn and restate it as one friendly, "
+            "concrete sentence (under 22 words) naming the exact parts you will change, e.g. 'Swap the round ears for "
+            "pointy cat ears, add whiskers and a little cat nose.' Be decisive; never ask questions.\n"
+            "B. `features`: inventory the drawing BEFORE planning. List every recognizable part (head, left ear, right "
+            "ear, eyes, nose, mouth, whiskers, body, tail, ...) with ALL the S-numbers that draw it. One stroke may "
+            "belong to two parts (one continuous line drawing both head and ears) — list it under both.\n"
+            "C. `steps`: 1-6 logical, independently toggleable steps (short human `label` like 'Pointed cat ears', "
+            "'Cheek whiskers', 'Cat nose & mouth', 'Rounder head', 'Smooth outlines'), each with `replaces`, `edits` and "
+            "`add`.\n"
+            "THE GOLDEN RULE — ONE VERSION OF EVERY PART: if a part already exists in `features`, either reshape it "
+            "with `edits`, or redraw it with `add` AND put ALL of its old S-numbers in that same step's `replaces` "
+            "(they are erased when the step is on). Never smooth/curve/keep an old part while also adding a new copy of "
+            "it — that leaves doubled ears, eyes, or outlines. If the old part shares one stroke with something you "
+            "keep (ear bumps drawn in the same line as the head), do NOT replace that whole stroke: `trim` just the "
+            "old part's portion of it instead.\n"
             "Available `edits` ops on existing S-numbered strokes:\n"
             "- smooth: steady jittery hand lines while keeping intentional corners.\n"
             "- taper: add crisp animator pen-tip taper to open strokes.\n"
@@ -839,8 +931,10 @@ class Sparks:
             "- transform: scale/squash/stretch/rotate/move strokes around their shared center: `scale` (0.5..2.0), "
             "optional non-uniform `sx` and `sy` (0.4..2.5), `rotate` (-60..60 deg clockwise), `dx` and `dy` (pixels).\n"
             "- restyle: update `color` (#rrggbb), `fill` (#rrggbb or 'none'), and/or `width` (1..40) while keeping the path.\n"
-            "- delete: remove stray scribbles OR remove existing strokes that you are replacing with better `add` strokes "
-            "(for example, deleting round bear ears S1,S2 when replacing them with pointed cat ears!).\n\n"
+            "- trim: erase only the portion of ONE stroke between `start` and `end` (fractions 0..1 of its length, "
+            "measured from its first point; read them off the 0%/25%/50%/75%/100% marks listed for each stroke), keeping "
+            "the rest — e.g. cut a round ear bump out of a head outline before adding a pointed ear there.\n"
+            "- delete: remove stray scribbles (prefer `replaces` for parts you redraw).\n\n"
             "CRITICAL GUIDELINES FOR CREATIVE / CHARACTER / STYLE PROMPTS (e.g. 'make it more catlike', 'fiercer', "
             "'add wings', 'chibi proportions'):\n"
             "1. Do NOT timidly smooth lines when the artist asks for a visual transformation! Decompose what iconic "
@@ -848,8 +942,8 @@ class Sparks:
             "inner ears anchored directly on the upper head arc, small triangle nose + twin-curved 'w' mouth centered "
             "below the eyes, 3 symmetrical tapered whiskers on each cheek, vertical slit pupils or almond eyes, sleek "
             "curved tail or cheek fur tufts if space allows).\n"
-            "2. Replace conflicting parts cleanly: put `delete` on superseded strokes in the SAME step as their "
-            "replacement `add` strokes so old and new parts never awkwardly overlap.\n"
+            "2. Replace conflicting parts cleanly: list superseded strokes in the SAME step's `replaces` (or `trim` the "
+            "shared portion) as their replacement `add` strokes, so old and new parts never awkwardly overlap.\n"
             "3. Anchor coordinates accurately: read the exact (x,y) pixel coordinates off Image 2's grid and the S-stroke "
             "polylines so ears, hats, limbs, whiskers, and facial features attach right onto the subject's contours and "
             "left/right pairs stay balanced across the subject's centerline.\n"
@@ -858,24 +952,29 @@ class Sparks:
             "tips) stay crisp automatically; gentle multi-point curves (4-12 pts) smooth into silky splines automatically. "
             "Set `closed: true` on closed shapes and `taper: true` on whiskers, fur tufts, lashes, or dynamic lines.\n"
             "5. Every stroke in `add` MUST contain `points` (2-12 `{x, y}` coordinates in 1000x650 canvas pixels). "
-            "Never `delete` an existing feature unless you include replacement `add` strokes with `points`, or the artist "
-            "explicitly asked to remove it. Leave top-level `edits` and `add` empty when using `steps`. "
+            "Never `delete`/`replaces` an existing feature unless you include replacement `add` strokes with `points`, or "
+            "the artist explicitly asked to remove it. Leave top-level `edits` and `add` empty when using `steps`. "
             "Write `note` (under 14 words) summarizing what your refinement changes.",
         ], _RefinePlan, thinking="medium")
 
         allowed = set(live)
-        raw_steps: list[tuple[str, list[_Edit], list[_VarStroke]]] = []
+        raw_steps: list[tuple[str, list[int], list[_Edit], list[_VarStroke]]] = []
         for idx, step in enumerate(result.steps[:10]):
             label = " ".join((step.label or "").split())[:48] or f"Step {idx + 1}"
-            raw_steps.append((label, step.edits, step.add))
+            raw_steps.append((label, step.replaces, step.edits, step.add))
         if result.edits or result.add:
-            raw_steps.append(("Refined strokes" if raw_steps else (result.note.strip()[:48] or "Refinement"), result.edits, result.add))
+            raw_steps.append(("Refined strokes" if raw_steps else (result.note.strip()[:48] or "Refinement"), [], result.edits, result.add))
 
         compiled_steps: list[dict] = []
         running_strokes = list(strokes)
-        for label, step_edits_raw, step_add_raw in raw_steps:
+        for label, replaces, step_edits_raw, step_add_raw in raw_steps:
             c_edits = clean_refine_edits(step_edits_raw, allowed)
             c_add = compile_refine_adds(running_strokes, step_add_raw, (dom_color, dom_width))
+            # A replacement erases the old part only alongside the new one, so toggling the step off restores it.
+            deleted = {i for e in c_edits if e["op"] == "delete" for i in e["strokes"]}
+            swapped = [i for i in dict.fromkeys(replaces) if i in allowed and i not in deleted] if c_add else []
+            if swapped:
+                c_edits.append({"op": "delete", "strokes": swapped, "scale": 1.0, "rotate": 0.0, "dx": 0.0, "dy": 0.0})
             if c_edits or c_add:
                 running_strokes.extend(Stroke.model_validate(s) for s in c_add)
                 compiled_steps.append({"label": label, "edits": c_edits, "add": c_add})
@@ -896,6 +995,20 @@ class Sparks:
             compiled_steps = [s for s in compiled_steps if s["edits"] or s["add"]]
             flat_edits = [e for s in compiled_steps for e in s["edits"]][:MAX_REFINE_EDITS]
 
+        # Ghost-line guard: an old stroke left lying under a step's new strokes is the 'double ears' failure (the
+        # model smoothed or kept the part it redrew). Erase it with that step, flagged `auto` so the artist can keep it.
+        radius = min(40.0, max(18.0, dom_width * 3.5))
+        claimed = {i for e in flat_edits if e["op"] in ("delete", "trim", "transform") for i in e["strokes"]}
+        for step in compiled_steps:
+            if not step["add"]:
+                continue
+            ghosts = ghost_strokes(strokes, [i for i in live if i not in claimed], step["add"], radius)
+            if ghosts:
+                step["edits"].append({"op": "delete", "strokes": ghosts, "scale": 1.0, "rotate": 0.0,
+                                      "dx": 0.0, "dy": 0.0, "auto": True})
+                claimed.update(ghosts)
+        flat_edits = [e for s in compiled_steps for e in s["edits"]][:MAX_REFINE_EDITS]
+
         if not flat_edits and not flat_add:
             raise AIError("Nothing to change there. Say how: \u201csmoother lines\u201d, \u201ca rounder head\u201d, \u201cmake it more catlike\u201d.")
 
@@ -905,7 +1018,7 @@ class Sparks:
                 "smooth": "Smooth rough lines", "taper": "Taper stroke tips", "line": "Straighten lines",
                 "curve": "Smooth curves", "circle": "Round into circle", "ellipse": "Shape into oval",
                 "close": "Close open gaps", "delete": "Remove replaced strokes", "transform": "Adjust proportions",
-                "restyle": "Update ink & fill",
+                "restyle": "Update ink & fill", "trim": "Trim replaced line parts",
             }
             split_steps: list[dict] = []
             for e in flat_edits:
@@ -918,6 +1031,7 @@ class Sparks:
             "kind": "refine",
             "mode": "strokes",
             "note": result.note.strip()[:140],
+            "intent": " ".join(result.intent.split())[:180],
             "prompt": request.prompt,
             "target": request.target,
             "steps": compiled_steps,

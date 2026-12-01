@@ -426,6 +426,52 @@ def test_refine_semantic_steps_replacement_deletes_and_corner_smoothing():
     assert len(result["add"]) == 3 and all(s["color"] == "#1c1917" and s["ai"] is True for s in result["add"])
 
 
+def test_refine_never_leaves_double_parts_replaces_trims_and_erases_ghosts():
+    from backend.ai import _Edit, _Feature, _RefinePlan, _RefineStep, _VarStroke, clean_refine_edits
+    from backend.models import RefineRequest
+
+    px = lambda *xy: [{"x": x / 1000, "y": y / 650} for x, y in zip(xy[::2], xy[1::2])]  # noqa: E731
+    doodle = {"name": "Kitty", "strokes": [
+        {"color": "#1c1917", "width": 5, "points": box(0.35, 0.3, 0.65, 0.7)},       # S0 head
+        {"color": "#1c1917", "width": 5, "points": px(360, 195, 380, 120, 420, 195)},  # S1 left ear
+        {"color": "#1c1917", "width": 5, "points": px(580, 195, 620, 120, 640, 195)},  # S2 right ear
+        {"color": "#1c1917", "width": 4, "points": px(470, 380, 530, 380)},            # S3 flat mouth
+    ]}
+    req = RefineRequest.model_validate({"prompt": "more cat", "target": 0, "layers": [doodle]})
+    sparks = Sparks.__new__(Sparks)
+    sparks._json = Mock(return_value=_RefinePlan(
+        intent="Pointier cat ears and a little cat mouth.",
+        features=[_Feature(name="left ear", strokes=[1]), _Feature(name="right ear", strokes=[2])],
+        note="Cat ears and mouth.",
+        steps=[
+            # The 'double ears' failure: old ears smoothed and kept while new ears are drawn right over them.
+            _RefineStep(label="Pointy ears", edits=[_Edit(op="smooth", strokes=[1, 2])], add=[
+                _VarStroke(points=[_Point(x=362, y=198), _Point(x=378, y=108), _Point(x=424, y=198)]),
+                _VarStroke(points=[_Point(x=576, y=198), _Point(x=622, y=108), _Point(x=638, y=198)]),
+            ]),
+            _RefineStep(label="Cat mouth", replaces=[3, 99], add=[
+                _VarStroke(points=[_Point(x=470, y=380), _Point(x=500, y=395), _Point(x=530, y=380)]),
+            ]),
+            _RefineStep(label="Tidy head", replaces=[0], edits=[_Edit(op="smooth", strokes=[0])]),
+        ],
+    ))
+    result = sparks.refine(req)
+    prompt = next(p for p in sparks._json.call_args.args[0] if isinstance(p, str) and "GOLDEN RULE" in p)
+    assert "75%(" in prompt  # trim fractions are readable off each stroke's length marks
+
+    assert result["intent"] == "Pointier cat ears and a little cat mouth."
+    ears, mouth, head = result["steps"]
+    # The leftover old ears are erased with the step that redraws them, flagged so the artist can keep them.
+    assert {"op": "delete", "strokes": [1, 2], "auto": True, "scale": 1.0, "rotate": 0.0, "dx": 0.0, "dy": 0.0} in ears["edits"]
+    assert any(e["op"] == "delete" and e["strokes"] == [3] and not e.get("auto") for e in mouth["edits"])
+    # A step with no new strokes can't erase a part via `replaces`, and the head the new ears sit on is no ghost.
+    assert [e["op"] for e in head["edits"]] == ["smooth"]
+    assert not any(0 in e["strokes"] for e in result["edits"] if e["op"] == "delete")
+
+    trims = clean_refine_edits([_Edit(op="trim", strokes=[0], start=0.3, end=0.1), _Edit(op="trim", strokes=[0], end=0.995),
+                                _Edit(op="trim", strokes=[0], start=0.5, end=0.51)], {0})
+    assert [(e["op"], e.get("start"), e.get("end")) for e in trims] == [("trim", 0.1, 0.3), ("delete", None, None)]
+
 def test_refine_sculpt_extracts_paper_cutout_keeping_interior_whites(client):
     from PIL import ImageDraw
     from backend.ingest import paper_to_rgba

@@ -166,6 +166,7 @@ const refineState = {
   polishTaper: false,
   sculptAs: 'strokes', // 'strokes' | 'guide' | 'raster'
   disabledSteps: new Set(),
+  keepOld: new Set(),  // step indexes whose auto-erased leftover lines the artist chose to keep
   hoverStep: -1,
   applying: false,
 };
@@ -512,7 +513,7 @@ function normalizeRefineSteps(result) {
     smooth: 'Smooth rough lines', taper: 'Taper stroke tips', line: 'Straighten lines',
     curve: 'Curve arcs', circle: 'Round into circles', ellipse: 'Shape ovals',
     close: 'Close gaps', delete: 'Remove old strokes', transform: 'Reshape proportions',
-    restyle: 'Adjust ink & fills',
+    restyle: 'Adjust ink & fills', trim: 'Trim line parts',
   };
   const byOp = new Map();
   for (const edit of result.edits || []) {
@@ -535,6 +536,7 @@ export async function startSpark(kind, prompt, label = prompt, combineOpts = nul
       if (S.sparks[i].kind === 'refine') S.sparks.splice(i, 1);
     }
     refineState.disabledSteps.clear();
+    refineState.keepOld.clear();
     refineState.hoverStep = -1;
   }
   if (pendingCount() >= MAX_PENDING_SPARKS) {
@@ -874,12 +876,36 @@ function blendPxChains(orig, shaped, strength) {
 
 const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
+// Erase the [start, end] share of a stroke's length; a closed loop reopens as one path around the gap.
+function trimStroke(stroke, start, end) {
+  const px = toPx(stroke.points);
+  const cum = [0];
+  for (let i = 1; i < px.length; i++) cum.push(cum[i - 1] + Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]));
+  const total = cum[cum.length - 1];
+  if (px.length < 2 || total < 2) return { keep: [stroke], cut: null };
+  const a = clampTo(start, 0, 1) * total, b = clampTo(end, 0, 1) * total;
+  const at = d => {
+    const i = Math.max(1, cum.findIndex(c => c >= d));
+    const span = cum[i] - cum[i - 1] || 1, f = clampTo((d - cum[i - 1]) / span, 0, 1);
+    const p = px[i - 1], q = px[i];
+    return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
+  };
+  const head = [...px.filter((_, i) => cum[i] < a), at(a)];
+  const tail = [at(b), ...px.filter((_, i) => cum[i] > b)];
+  const cut = [at(a), ...px.filter((_, i) => cum[i] > a && cum[i] < b), at(b)];
+  const pieces = looksClosed(px) ? [[...tail, ...head.slice(1)]] : [head, tail];
+  const keep = pieces.filter(p => p.length >= 2 && pathLength(p) >= 2)
+    .map(p => ({ ...stroke, points: fromPx(p), fill: looksClosed(px) ? null : stroke.fill, ai: true }));
+  return { keep, cut: { ...stroke, points: fromPx(cut), fill: null } };
+}
+
 function applyEdits(strokes, edits, strength = 1) {
-  const out = strokes.slice(), gone = new Set();
+  const out = strokes.slice(), gone = new Set(), trims = [];
   for (const edit of edits || []) {
     const at = (edit.strokes || []).filter(i => out[i] && !out[i].erase && !gone.has(i));
     if (!at.length) continue;
     if (edit.op === 'delete') { at.forEach(i => gone.add(i)); continue; }
+    if (edit.op === 'trim') { trims.push(edit); continue; }
     if (edit.op === 'restyle') {
       for (const i of at) {
         const next = { ...out[i], ai: true };
@@ -927,7 +953,22 @@ function applyEdits(strokes, edits, strength = 1) {
     }
   }
   const removed = [...gone].map(i => strokes[i]).filter(Boolean);
-  return { strokes: out.filter((_, i) => !gone.has(i)), removed, gone };
+  // Trims run last, on each stroke's final shape, so later reshapes never re-index a split stroke.
+  const pieces = new Map();
+  for (const edit of trims) {
+    for (const i of edit.strokes || []) {
+      if (!out[i] || out[i].erase || gone.has(i) || pieces.has(i)) continue;
+      const { keep, cut } = trimStroke(out[i], edit.start ?? 0, edit.end ?? 1);
+      pieces.set(i, keep);
+      if (cut) removed.push(cut);
+    }
+  }
+  const kept = [], origin = [];
+  out.forEach((stroke, i) => {
+    if (gone.has(i)) return;
+    for (const piece of pieces.get(i) || [stroke]) { kept.push(piece); origin.push(i); }
+  });
+  return { strokes: kept, removed, gone, origin };
 }
 
 function computeLocalPolish(strokes) {
@@ -958,7 +999,8 @@ function activePlanForSpark(spark) {
   const add = [];
   steps.forEach((step, idx) => {
     if (refineState.disabledSteps.has(idx)) return;
-    if (step.edits?.length) edits.push(...step.edits);
+    const keepOld = refineState.keepOld.has(idx);
+    if (step.edits?.length) edits.push(...step.edits.filter(e => !(keepOld && e.auto)));
     if (step.add?.length) add.push(...step.add);
   });
   return { steps, edits, add };
@@ -980,9 +1022,7 @@ function refinedStrokes(spark, layer) {
   if (h >= 0 && steps[h] && !refineState.disabledSteps.has(h)) {
     const step = steps[h];
     const touchedIds = new Set((step.edits || []).flatMap(e => e.strokes || []));
-    const survivorMap = [];
-    spark.source.forEach((_, idx) => { if (!applied.gone.has(idx)) survivorMap.push(idx); });
-    const touchedStrokes = applied.strokes.filter((_, outIdx) => touchedIds.has(survivorMap[outIdx]));
+    const touchedStrokes = applied.strokes.filter((_, outIdx) => touchedIds.has(applied.origin[outIdx]));
     hoverStrokes = [...touchedStrokes, ...(step.add || [])];
   }
   return { next, changed, removed: applied.removed, hoverStrokes, since };
@@ -1008,7 +1048,7 @@ function editSummary(result, activeEdits = null, activeAdds = null) {
   if (result?.mode === 'sculpt') return 'visual sculpt ready';
   const words = {
     smooth: 'smoothed', taper: 'tapered', line: 'straightened', curve: 'curved',
-    circle: 'rounded', ellipse: 'made oval', close: 'closed', delete: 'removed', restyle: 'restyled',
+    circle: 'rounded', ellipse: 'made oval', close: 'closed', delete: 'removed', restyle: 'restyled', trim: 'trimmed',
   };
   const count = {};
   for (const edit of activeEdits || result?.edits || []) {
@@ -1318,6 +1358,7 @@ function syncRefineWorkbench() {
   const stepsEl = $('refine-steps');
   const altBtn = $('refine-alt-mode');
   altBtn.hidden = true;
+  $('refine-intent').hidden = true;
 
   if (mode === 'polish') {
     badgeEl.textContent = 'Instant local polish \u00b7 0ms';
@@ -1351,6 +1392,8 @@ function syncRefineWorkbench() {
       $('refine-strength-val').textContent = `${Math.round(refineState.strength * 100)}%`;
       const summaryWords = editSummary(spark.result, edits, add);
       $('refine-summary').textContent = `${spark.result.note || 'Refinement ready'} (${summaryWords})`;
+      $('refine-intent').hidden = !spark.result.intent;
+      $('refine-intent').textContent = spark.result.intent ? `\u2728 I read that as: ${spark.result.intent}` : '';
       altBtn.hidden = S.offline;
       altBtn.textContent = 'Try Visual Sculpt \u2192';
 
@@ -1371,7 +1414,8 @@ function syncRefineWorkbench() {
           });
           const badgeParts = [];
           const editCount = new Set((step.edits || []).filter(e => e.op !== 'delete').flatMap(e => e.strokes || [])).size;
-          const delCount = new Set((step.edits || []).filter(e => e.op === 'delete').flatMap(e => e.strokes || [])).size;
+          const delCount = new Set((step.edits || []).filter(e => e.op === 'delete' && !(e.auto && refineState.keepOld.has(idx)))
+            .flatMap(e => e.strokes || [])).size;
           if (editCount) badgeParts.push(`~${editCount}`);
           if (delCount) badgeParts.push(`-${delCount}`);
           if (step.add?.length) badgeParts.push(`+${step.add.length}`);
@@ -1382,7 +1426,24 @@ function syncRefineWorkbench() {
           );
           row.addEventListener('pointerenter', () => { refineState.hoverStep = idx; renderRefineStage(); renderOverlay(); });
           row.addEventListener('pointerleave', () => { if (refineState.hoverStep === idx) { refineState.hoverStep = -1; renderRefineStage(); renderOverlay(); } });
-          return row;
+          const ghosts = new Set((step.edits || []).filter(e => e.auto).flatMap(e => e.strokes || [])).size;
+          if (!ghosts || !on) return row;
+          const kept = refineState.keepOld.has(idx);
+          const fix = el('button', 'refine-step-ghost', kept
+            ? `Kept ${plural(ghosts, 'old line')} under the new ones \u00b7 Erase ${ghosts > 1 ? 'them' : 'it'}`
+            : `\u2728 Erased ${plural(ghosts, 'leftover old line')} so nothing doubles \u00b7 Keep ${ghosts > 1 ? 'them' : 'it'}`);
+          fix.type = 'button';
+          fix.setAttribute('aria-pressed', String(!kept));
+          fix.addEventListener('click', () => {
+            if (kept) refineState.keepOld.delete(idx);
+            else refineState.keepOld.add(idx);
+            syncRefineWorkbench();
+            renderOverlay();
+            renderTray();
+          });
+          const wrap = el('div', 'refine-step');
+          wrap.append(row, fix);
+          return wrap;
         }));
       } else {
         stepsEl.hidden = true;
